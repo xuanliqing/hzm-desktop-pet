@@ -440,9 +440,14 @@
       const taper=turn*arc*(4.1+3.9*front*arSmoothstep(width/38)-1.62*cheekArc);
       const jawTurn=turn*arSmoothstep((y-226)/41)*arSmoothstep(width/46);
       const underside=r.yaw*turn*Math.tanh(u/16)*arSmoothstep((y-263)/21)*2.19;
+      // Keep the chin anchor, but roll the underside onto the cheek
+      // before the jaw reaches it. The neck shadow uses the same curve.
+      const cheekPad=arSmoothstep((y-217)/39)*(1-arSmoothstep((y-256)/32));
+      const jawPad=arSmoothstep((y-236)/34)*arSmoothstep(width/28)*(1-arSmoothstep((width-46)/31));
       return [CX+px+hollow+hook+chinLead-1.13*r.yaw*curve+mandible
+          +Math.tanh(u/46)*cheekPad*(1.7+1.45*cheekArc)
           +Math.sign(u)*(round+4.3*temple+jawTurn*(8.6*front-2.45*cheekArc)),
-        186+py-2.47*lower*turn+mass+below+corner-underside+taper];
+        186+py-2.47*lower*turn+mass+below+corner-underside+taper+1.72*jawPad];
     }
 
     function earLocal(r,side,x,y) {
@@ -694,7 +699,14 @@
       const turn=arSmoothstep((Math.abs(r.yaw)-.19)/.65);
       // Ease the exposed temple into the cherry side of the shell.
       const rim=u>0?2.3*arSmoothstep((y-125)/26)*(1-arSmoothstep((y-151)/51)):0;
-      return Math.sign(u)*side*(height*(11.5-7.3*turn)+rim*(1-turn));
+      const far=arSmoothstep((Math.sign(u)*r.yaw-.28)/.55);
+      const brow=arSmoothstep((y-43)/67)*(1-arSmoothstep((y-133)/54));
+      const ear=arSmoothstep((y-150)/41)*(1-arSmoothstep((y-191)/28));
+      // Fill the upper arc on profile, fading out before the ear so
+      // the maximum width stays on the same latitude.
+      const crown=arSmoothstep((y-28)/36)*(1-arSmoothstep((y-98)/50));
+      return Math.sign(u)*side*(height*(11.5-7.3*turn)+rim*(1-turn)+2.1*turn*crown
+        +far*(u>0?4.6*brow-5.5*ear:1.2*brow));
     }
 
     function hairVertex(r,x,y,front,swing=true) {
@@ -1053,7 +1065,10 @@
       const rimLight=arSmoothstep((Math.abs(u)-32)/54);
       const indirect=gap*(rimLight*(.071+.036*open)-.06-.038*Math.max(0,-r.pitch));
       const colour=(light-.24*lining)*(1+(.027+.049*open)*glint+indirect+blend*volume);
-      return colour*(1-domeShade(r,u,y));
+      const bounce=state.hairStyle==='bob'?blend*arSmoothstep((y-70)/90):0;
+      const edgeGlow=bounce*arSmoothstep((Math.abs(u)-69)/36)
+        *(1-arSmoothstep((y-194)/31));
+      return colour*(1+.055*bounce+.18*edgeGlow)*(1-(1-.43*bounce)*domeShade(r,u,y));
     }
 
     // The rear shell has its own silhouette. A turned head reveals a
@@ -1143,7 +1158,13 @@
       const shoulderRoll=opened*contour*(u<0
         ?6.6*curve+9*returnArc-1.4*equator-7.4*bowl
         :-2.3*curve+3.8*returnArc-6.5*equator-12.4*bowl);
-      const px=offsetX+outward-Math.sign(u)*shoulderRoll;
+      // Keep the outside of the bob convex down to the ear. The knot
+      // follows the skull on a smaller radius than the loose side.
+      const flank=state.hairStyle==='bob'?opened*arSmoothstep((Math.abs(u)-44)/61):0;
+      const arcFill=flank*(u<0
+        ?11*arSmoothstep((y-151)/71)-5.3*arSmoothstep((y-61)/84)
+        :3.1*arSmoothstep((y-119)/81))*(1-arSmoothstep((y-217)/50));
+      const px=offsetX+outward+Math.sign(u)*(arcFill-shoulderRoll);
       // Carry the shaded lining behind the exposed cheek as the bob
       // turns. Fade to zero before the ear and the separate free ends.
       const liningDrop=shell?free*(1-arSmoothstep((Math.abs(u)-53)/42))
@@ -1303,7 +1324,8 @@
         materialSheets.set(key,atlas);
       }
       const roll=arSmoothstep((-side*Math.sin(r.headRotation)+.036)/.50);
-      const gain=arSmoothstep((yaw-.046)/.77)*(.64+.36*roll)*(side>0?.85:1);
+      const gain=arSmoothstep((yaw-.046)/.77)*(.64+.36*roll)*(side>0?.85:1)
+        *(state.hairStyle==='bob'?.76:1);
       const dx=side*(1.75*(yaw-.6)+.70*roll);
       return {atlas,gain,dx:dx*rect[2]/bobRest[2],
         dy:(2.45*r.pitch+1.12*roll)*rect[3]/bobRest[3],

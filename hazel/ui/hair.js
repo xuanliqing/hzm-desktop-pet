@@ -1002,6 +1002,13 @@
     }
 
     function foldLight(r,spec,rect){
+      if(renderer.domeInk!==false&&state.hairStyle==='bob'&&!renderer.bobView&&
+        (spec.key==='temple-east'||spec.key==='temple-west')&&!MANIFEST.overrides.includes(spec.key)){
+        const side=spec.side;
+        const turn=side*r.sinYaw;
+        return {atlas:strandLight(spec.key,rect),gain:.72+.17*arSmoothstep(-r.pitch),
+          dx:side*(4.7*turn-1.85*looseEnd(spec.key)),dy:6.8*r.pitch-2.5*turn};
+      }
       if(renderer.domeInk===false||!spec.key.startsWith('side-tip-')&&
          !spec.key.startsWith('temple-wing-'))return null;
       const {side,key}=spec;
@@ -1095,6 +1102,46 @@
       }
     }
 
+    // Give the long end a single swept edge. The original short point
+    // remains on its own spring and can pass across the silver bevel.
+    // Keep the editable atlas intact for other looks and PSD overrides.
+    function cheekSilver(spec){
+      const {plane,rect}=spec;
+      if(state.hairStyle!=='bob'||renderer.bobView||
+         MANIFEST.overrides.some(id=>id==='temple-east'||id==='temple-tip-east'))return plane;
+      if(spec.silverRevision===capRevision)return spec.silver;
+      const img=spec.silver??=partCanvas(plane.width,plane.height);
+      const g=img.getContext('2d');
+      g.save();
+      g.globalCompositeOperation='copy';
+      g.drawImage(plane,0,0);
+      g.setTransform(DENSITY,0,0,DENSITY,-rect[0]*DENSITY,-rect[1]*DENSITY);
+      g.lineJoin='round';g.lineCap='round';
+      const {wash,line,fill}=brushLook(g);
+      g.globalCompositeOperation='destination-out';
+      g.fillStyle=wash(0,190,0,212,[[0,'#0000'],[1,'#000']]);
+      g.fillRect(405,190,100,66);
+      g.globalCompositeOperation='source-over';
+      const curve='M498 176 C496 218 468 259 432 239 Q447 241 454 228 Q446 232 438 233 C454 217 466 188 475 174';
+      const shape=fill(curve+'Z',wash(0,176,0,248,[[0,'#c4bfc000'],[.16,'#c4bfc0ad'],
+        [.31,'#c4bfc0'],[.65,'#cfc9c9'],[.88,'#c5bfc1'],[1,'#a29ba0']]));
+      g.save();g.clip(shape);
+      fill('M479 163 Q488 208 439 245 Q471 223 479 163Z',
+        wash(0,183,0,248,[[0,'#f6ede900'],[.48,'#fff7ed49'],[1,'#fff8f12c']]));
+      fill('M497 181 C487 224 468 241 449 249 L499 254Z',
+        wash(0,182,0,246,[[0,'#60596a00'],[.71,'#60596a1a'],[1,'#52455865']]));
+      line('M491 194 Q478 236 447 244','#756a782b',.75);
+      g.restore();
+      line(curve,
+        wash(0,177,0,245,[[0,'#60566100'],[.44,'#55495569'],[1,'#514952d9']]),.74);
+      g.restore();
+      if(renderer.gl&&renderer.images.has(img)){
+        renderer.gl.deleteTexture(renderer.images.get(img));renderer.images.delete(img);
+      }
+      spec.silverRevision=capRevision;
+      return img;
+    }
+
     function drawCrownSections(r,templeShadow,pass='all',side=0){
       const soft=useSoftBob();
       for(let spec of boundHair.values()){
@@ -1117,7 +1164,8 @@
           softBobEdge(r,spec,shadow);
           continue;
         }
-        const {plane,rect}=spec;
+        const {rect}=spec;
+        const plane=spec.key==='temple-east'?cheekSilver(spec):spec.plane;
         const id=spec.key==='crown-core'?'front hair':spec.key;
         const {cols:col,rows:row,flow,compact}=hairGrid(spec,rect);
         const project=(x,y)=>crownPoint(r,spec,x,y);
@@ -1552,7 +1600,7 @@
       const end=crownPoint(r,parent,442,254);
       const c=Math.cos(r.headRotation)*r.headScale,s=Math.sin(r.headRotation)*r.headScale;
       const dx=11-12*exposure+5*away-1.8*carry;
-      const dy=-18+20*exposure+18*away+.52*carry;
+      const dy=-18+16*exposure+17*away+.52*carry;
       // Between the two projected anchors the slip bows out on its own
       // chord. It must not inherit the tight corner of the broad hook.
       const vx=(end[0]+c*dx-s*dy-root[0])/80,vy=(end[1]+s*dx+c*dy-root[1])/80;
@@ -1626,8 +1674,11 @@
       const u=arClamp((x-437)/42,0,1);
       const seat=10.65*(1-u);
       const slide=(.46*r.yaw+.22*swing)*t;
-      return crownPoint(r,capTuning.get('temple-east'),x+seat+slide,
-        y-(2.82+.21*r.pitch)*t-1.42*Math.sin(Math.PI*u)+swing*.085);
+      const bevel=state.hairStyle==='bob'&&!renderer.bobView&&
+        !MANIFEST.overrides.some(id=>id==='side-mint'||id==='temple-east'||id==='temple-tip-east')
+        ?arSmoothstep((y-177)/49):0;
+      return crownPoint(r,capTuning.get('temple-east'),x+seat+slide+3.8*bevel,
+        y-(2.82+.21*r.pitch)*t-1.42*Math.sin(Math.PI*u)+swing*.085+5.1*bevel);
     }
 
     // The underside of the bob narrows into the first spiral under the
@@ -1810,7 +1861,7 @@
         const bend=side<0?arSmoothstep((y-239)/44)*arSmoothstep((CX-x-8)/27):0;
         const exposed=side<0?arSmoothstep(open/.85)*arSmoothstep((y-219)/63):0;
         const dx=(side*(2.85*open-1.17*r.pitch)*free-swing)*(1-.58*far)
-          +bend*(3.15+3.8*arSmoothstep(open))-9.8*exposed;
+          +bend*(3.15+3.8*arSmoothstep(open))-11.6*exposed;
         const dy=free*(-2.74*far-2.45*open-1.51*r.pitch)+.31*side*swing
           +exposed*(2.6+8.7*arSmoothstep(-r.pitch/.72));
         // Project the root on the same side of the skull as the lining.
@@ -1855,8 +1906,9 @@
         const end=arSmoothstep((y-185)/89);
         const across=arSmoothstep((y-206)/45);
         const trail=4.3*Math.tanh(phys.backAngle/9)*layerMotion(key);
-        const back=r.head(x-5.5-6.6*across-(sway+trail)*end,
-          y+end*(5.4+5.6*r.pitch)-2.3*r.dz,1-.15*end);
+        const bridge=arSmoothstep((y-164)/47)*(1-arSmoothstep((y-213)/55));
+        const back=r.head(x-5.5-6.6*across-6.5*bridge-(sway+trail)*end,
+          y+end*(5.4+5.6*r.pitch)-2.3*r.dz,1-.075*end);
         for(let i=0;i<3;i++)p[i]=mix(p[i],back[i],join);
       }
       return p;
@@ -2070,10 +2122,74 @@
       return !MANIFEST.overrides?.some(key=>key==='curl-east'||key==='nape-tie'||key.startsWith('tail-'));
     }
 
-    // The silver side lock turns over twice. The shaded backs disappear
-    // under the next lit surface, while the thin outer ends can slide
-    // past it. Each plate is cached once in strand space, then skinned
-    // to the same live tangent field as the binding.
+    // The upper fold faces the light while the lower turn rolls away.
+    // Translate colour across their own UVs, leaving coverage, mint ink
+    // and the knot on the very same vertices at every pitch.
+    function waveLightPose(r,key,twist,lag){
+      const upper=key==='tail-upper',lower=key==='tail-low';
+      const roll=Math.sin(r.headRotation);
+      const turn=upper?twist:lower?lag:.5*(twist+lag);
+      const facing=arClamp(.62*r.sinYaw+.31*roll+.41*turn,-1,1);
+      const down=arSmoothstep(-r.pitch/.76);
+      return {
+        gain:.68+.18*down+.10*Math.abs(facing),
+        dx:(upper?-8:lower?7:4.5)*facing,
+        dy:(upper?6.4:lower?-5:3.6)*down+turn*2.2-2.4*r.pitch
+      };
+    }
+
+    function strandLight(key,rect){
+      const id='strand-light-'+key;
+      let atlas=materialSheets.get(id);
+      if(!atlas){
+        const [x,y,w,h]=rect;
+        atlas=partCanvas(w*DENSITY,h*DENSITY);
+        const g=atlas.getContext('2d');
+        g.setTransform(DENSITY,0,0,DENSITY,-x*DENSITY,-y*DENSITY);
+        const soft=(u,v,rx,ry,angle,color)=>{
+          g.save();
+          g.translate(u,v);g.rotate(angle);g.scale(rx,ry);
+          const grad=g.createRadialGradient(0,0,0,0,0,1);
+          grad.addColorStop(0,color);
+          grad.addColorStop(1,color.slice(0,7)+'00');
+          g.fillStyle=grad;g.fillRect(-1,-1,2,2);
+          g.restore();
+        };
+        if(key==='temple-east'){
+          soft(481,180,12,48,.3,'#fff9ef41');
+          soft(479,223,13,44,.79,'#6357635b');
+          soft(459,236,22,7,-.49,'#fbece942');
+        }else if(key==='temple-west'){
+          soft(280,169,17,50,-.2,'#fff9ef35');
+          soft(291,219,11,37,-.75,'#5549565d');
+          soft(312,231,26,7,.54,'#fcf0df54');
+        }else if(key==='tail-upper'){
+          // Contact with the ribbon, the rounded silver face, then
+          // reflected light where it curls under the green edge.
+          soft(12,9,26,17,.53,'#50404e96');
+          soft(37,44,16,34,-.22,'#fff5ed6b');
+          soft(32,77,29,12,-.51,'#62576770');
+        }else if(key==='tail-mid'){
+          soft(19,45,12,40,.32,'#433c4c84');
+          soft(1,58,8,29,.42,'#fff1ea4d');
+          soft(5,92,25,14,.64,'#4e414f73');
+        }else{
+          soft(-16,64,27,24,.2,'#55455769');
+          soft(-8,106,31,13,.72,'#fff7ec69');
+          soft(24,139,18,14,-.41,'#53445881');
+        }
+        materialSheets.set(id,atlas);
+      }
+      return atlas;
+    }
+
+    function waveLight(r,key,rect,twist,lag){
+      if(renderer.domeInk===false||!['tail-upper','tail-mid','tail-low'].includes(key))return null;
+      return {atlas:strandLight(key,rect),...waveLightPose(r,key,twist,lag)};
+    }
+
+    // The silver side lock turns over twice. Each plate is cached once
+    // in strand space, then skinned to the tangent field of the binding.
     function drawSideWave(r,tail,twist,lag){
       if(!state.layerVisible.ponytail_left)return;
       const ink='#514951',edge='#625961',glint='#fffaf2a8';
@@ -2104,7 +2220,7 @@
       const near=arSmoothstep(-r.yaw/.77);
       const lean=arSmoothstep(r.dz);
       const first=2.9*up-1.6*high-5.6+1.9*near+4.6*nod+3.8*lean;
-      const middle=fold-10.1+7.5*near+5.6*lean;
+      const middle=fold-5.7+6.2*near+3.2*lean;
       const last=lower-2.1+3*near;
       const bounce=5.3*Math.tanh(.87*high-1.4*low-.86*phys.ptBounceY);
       const lift=5.8*Math.tanh(2.1*(low-high)-.95*carry('tail-end')+.66*nod+.42*brake);
@@ -2133,7 +2249,14 @@
           // shoulder's bend into it makes an unwanted corner on a nod.
           const path=mix(mix(first,middle,bend),last,u);
           const arc=first+2.7*high-6.5*trail+1.5*near-settle;
-          const dx=t*slide+mix(t*path,arc,fibre)-free*9*flick+u*end*4.3;
+          // Keep the lower edge of the first coil tucked under its
+          // fullest section. Carry the loose end a fraction of the way
+          // into the next bend, without pulling it across the shoulder.
+          const dome=arSmoothstep((y-6)/40)*(1-arSmoothstep((y-46)/48));
+          const belly=dome*arSmoothstep((x-11)/31)*(3.6-1.9*nod-1.3*up);
+          const tuck=arSmoothstep((y-50)/37)*(3.4+1.7*nod);
+          const dx=t*slide+mix(t*path+belly,arc+.24*(middle-first)*bend-tuck,fibre)
+            -free*9*flick+u*end*4.3;
           const rise=arSmoothstep((y-45)/40)*(1-arSmoothstep((y-89)/55));
           const dy=t*(1.5*up+nod*6.5-.2)+rise*shoulder*(1-fibre)
             -2.45*u*roll+fibre*(-1.1+2.8*trail)-free*3.5*end*end;
@@ -2141,7 +2264,8 @@
         };
         const id='wave-'+key+(colour&&mint?'-mint':'');
         lookCut(id,rect,Math.ceil(w/5),Math.ceil(h/3),g=>paint(brushLook(g)),point,
-          {compact:[Math.ceil(w/11),Math.ceil(h/6)],mipmaps:true});
+          {compact:[Math.ceil(w/11),Math.ceil(h/6)],mipmaps:true,
+            domeDetail:waveLight(r,key,rect,up,roll)});
       };
       plate('tail-root',[-17,-10,57,53],({fill,wash})=>{
         fill('M-13 0 Q-3 -13 20 1 Q34 9 37 32 L8 40 Q5 18 -13 12Z',
@@ -2160,8 +2284,8 @@
           wash(4,127,21,165,[[0,'#514953'],[.46,'#807880'],[1,'#b5aeb0']]),ink,.77);
       },-2*roll+3.1*curlBack-3*low);
       plate('tail-end',[-21,123,58,76],({fill,line,wash})=>{
-        fill('M19 125 C41 145 19 157 4 168 Q-17 182 9 197 Q-34 183 -9 161 C5 151 21 144 19 125Z',
-          wash(18,139,-2,181,[[0,'#726974'],[.44,'#aaa2a7'],[.85,'#d2cbca'],[1,'#c2bbbf']]),edge,.8);
+        fill('M19 125 C42 145 22 157 6 168 Q-16 182 9 197 Q-38 183 -10 160 C5 151 21 144 19 125Z',
+          wash(18,139,-2,181,[[0,'#7c737e'],[.32,'#948c96'],[.66,'#cac3c5'],[.85,'#d6cfce'],[1,'#b8b0b5']]),edge,.71);
         line('M17 151 C10 162 -20 172 -7 186','#ece5dfb5',.85);
         line('M13 157 Q-22 180 1 196','#504855a0',.63);
       },2*slip);
@@ -2174,20 +2298,20 @@
       // The darker underside runs behind the mint return and under the
       // shoulder fold. The two changes in depth need different shading.
       plate('tail-mid',[-25,0,64,108],({fill,line,wash})=>{
-        fill('M1 2 C23 35 -12 54 -12 70 C-13 90 1 100 13 106 C3 78 33 76 32 44 Q31 11 1 2Z',
-          wash(-14,42,24,79,[[0,'#847b86'],[.37,'#aaa3a8'],[.7,'#99929b'],[1,'#665e6a']]),ink,.91);
-        line('M14 24 C23 54 1 68 -2 80','#f7efe96d',1.35);
+        fill('M1 2 C22 34 -13 50 -13 70 C-13 90 1 100 13 106 C5 78 34 74 32 44 Q31 11 1 2Z',
+          wash(-11,42,25,79,[[0,'#837984'],[.23,'#aba5a9'],[.44,'#b6afb1'],[.68,'#a49ea4'],[.84,'#908995'],[1,'#77707a']]),ink,.78);
+        line('M14 24 C23 54 1 68 -2 80',wash(14,22,1,80,[[0,'#f7efe900'],[.65,'#f7efe962'],[1,'#f7efe900']]),1.12);
         line('M1 9 Q16 29 1 53','#554d594f',.82);
       });
       plate('tail-upper',[-4,-7,61,95],({fill,line,wash})=>{
-        fill('M0 -4 C31 -2 49 22 49 50 C49 73 24 76 10 82 C29 61 28 23 0 -4Z',
-          wash(12,24,52,40,[[0,'#aba5a8'],[.42,'#d7d2d1'],[.75,'#d1cbcb'],[1,'#ada5ab']]),ink,.92);
-        fill('M2 -2 Q36 12 46 34 Q31 15 27 24 Q15 7 2 -2Z','#fff9ed4f');
-        fill('M46 30 Q57 63 19 78 Q44 61 46 30Z','#79737e28');
-        if(mint)fill('M6 2 C37 25 38 66 11 81 C29 57 28 26 6 2Z',mintWash(wash,8,3,24,76));
-        line('M15 10 C37 33 32 61 11 78','#fffdf64c',.86);
-        line('M34 9 C49 26 59 59 32 72','#82798085',.67);
-        line('M39 22 Q47 34 43 44','#f8fff578',1.2);
+        fill('M0 -4 C29 -2 49 18 49 45 C49 68 33 76 9 84 C28 60 29 25 0 -4Z',
+          wash(13,34,50,44,[[0,'#98919a'],[.22,'#b6afb3'],[.43,'#c5bfc1'],[.67,'#d0cbca'],[.83,'#cbc6c8'],[1,'#afa8ad']]),
+          wash(0,3,0,84,[[0,'#51495177'],[.54,'#514951'],[1,'#514951a9']]),.76);
+        fill('M3 0 Q33 10 44 31 Q32 18 25 22 Q15 8 3 0Z',
+          wash(6,1,42,28,[[0,'#fff9ed00'],[.65,'#fff9ed32'],[1,'#fff9ed00']]));
+        if(mint)fill('M6 2 C36 23 39 65 10 83 C25 59 27 26 6 2Z',mintWash(wash,8,3,24,76));
+        line('M15 10 C37 33 32 61 11 80','#fffdf645',.81);
+        line('M34 11 C47 27 57 58 32 73',wash(32,15,39,73,[[0,'#82798000'],[.54,'#82798063'],[1,'#82798000']]),.64);
       },0,true);
       if(state.layerVisible['back hair']){
         plate('curl-east',[-4,9,30,79],({fill,line})=>{
@@ -2207,7 +2331,7 @@
         line('M-16 79 C-18 106 21 112 26 131','#f7fff55a',1.05);
         line('M-20 110 Q-14 119 11 125','#75697380',.65);
         line('M0 99 C42 113 42 137 22 151','#786c79ab',.73);
-        line('M-18 75 C-33 117 65 99 25 147','#625a64c4',.67);
+        line('M-18 75 C-33 117 65 99 25 147',wash(-16,74,26,148,[[0,'#625a6400'],[.56,'#625a645e'],[1,'#625a649c']]),.59);
       },0,true);
     }
 

@@ -1034,14 +1034,14 @@
               // then separate again at the very end of the stroke.
               const lip=turn*arSmoothstep((y-202)/30);
               dx+=lip*2.2;
-              dy+=lip*3.6;
+              dy+=lip*1.95;
             }
           }
-          const rise=near?arSmoothstep((85-(x-CX))/31):arSmoothstep((82-(x-CX))/26);
+          const rise=arSmoothstep((99-(x-CX))/49);
           // The exposed ear and the cheek have different radii.
           // A bow opens a gap above the bead on the tied side.
           dx-=turn*end*rise*(near?-1.1:6.3-5.6*Math.max(0,-r.pitch));
-          dy-=turn*end*rise*(near?15:9.6);
+          dy-=turn*end*rise*(near?11.2:7.5);
           // Above the knot the silver tips pass in front of the beads.
           // Pull their ends back across the ear as it turns into view.
           const cover=end*(1-arSmoothstep(Math.max(0,-away)/.77));
@@ -1053,6 +1053,18 @@
           const trail=Math.tanh(.76*a.tip)*gain;
           dx+=arcTip*(3.3*turn-4.4*trail);
           dy+=arcTip*(-4.2*turn+1.6*trail);
+        }
+        // The long silver lock rolls under the short cheek point.
+        // Ease the bend along its length and let the tip release last.
+        if(spec.key==='temple-west'||spec.key==='temple-east'){
+          const h=arSmoothstep((y-146)/102)*(west?1-arSmoothstep(away/.72):1);
+          const curl=h*h;
+          const nod=arSmoothstep(-r.pitch/.72);
+          const sweep=gain*Math.tanh((a.tip-a.x)*1.3+.079*a.tipV);
+          const bow=4*h*(1-h)*(1.65+nod+1.35*turn);
+          const inward=turn*(west?1.6:near?9.4:1.85)-1.2;
+          dx+=spec.side*(bow-curl*(inward+2.1*nod))+2.1*sweep*curl;
+          dy+=curl*((west?-1.2:2.1)*turn+2.15*nod)-.82*spec.side*sweep*h;
         }
       }
       p[0]+=dx*c-dy*s;p[1]+=dx*s+dy*c;

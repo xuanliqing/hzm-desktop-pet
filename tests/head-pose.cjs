@@ -151,10 +151,30 @@ function check() {
     plates.set(id,project);
   };
   const originalRenderer = renderer;
-  renderer = {bobView:''};
+  renderer = {bobView:'',domeInk:false};
   MANIFEST.overrides = [];
   state.layerVisible['temple-east']=state.layerVisible['temple-return-east']=true;
   assert.ok(useSoftBob());
+  // Opposite sides of a coil must catch light at different times. The
+  // shade can move across its plate but never change the alpha mask.
+  const lit=(r,key,a=0,b=0)=>waveLightPose(r,'tail-'+key,a,b);
+  for(const sign of [-1,1]){
+    const profile=pose(25*sign,0,0), bow=pose(25*sign,-23,0);
+    assert.ok(lit(profile,'upper').dx*lit(profile,'low').dx<0,'flat coil at profile');
+    assert.ok(lit(bow,'upper').dy>lit(profile,'upper').dy+4,'static ribbon shadow');
+    assert.ok(lit(bow,'low').dy<lit(profile,'low').dy,'lower fold follows upper light');
+    for(const key of ['upper','mid','low']){
+      const shade=lit(bow,key,sign,-sign);
+      assert.ok(shade.gain>0 && shade.gain<=1);
+      assert.ok(Math.abs(shade.dx)<=8 && Math.abs(shade.dy)<12,'unbounded light');
+    }
+    const main=capTuning.get('temple-east'),short=capTuning.get('temple-tip-east');
+    for(const r of [profile,bow]){
+      const a=crownPoint(r,main,432,239),b=crownPoint(r,short,441,232);
+      const drop=(a[1]-b[1])*Math.cos(r.headRotation)-(a[0]-b[0])*Math.sin(r.headRotation);
+      assert.ok(drop>3*r.headScale,'silver point crossed the short tip');
+    }
+  }
   let separation = 0, previousTip;
   for (let i=0;i<=96;i++) {
     const x = 25*Math.sin(Math.PI*i/48), y = -24*Math.sin(Math.PI*i/96);
@@ -272,6 +292,9 @@ function check() {
   lookCut=savedCut; state.layerVisible=savedLayers;
   MANIFEST.overrides=['tail-mid'];
   assert.ok(!useSideWave(),'custom coil ignored');
+  MANIFEST.overrides=['temple-tip-east'];
+  const customPlane={plane:{}};
+  assert.equal(cheekSilver(customPlane),customPlane.plane,'overpainted a custom cheek');
   MANIFEST.overrides=['hem-west'];
   assert.ok(!useSoftBob(),'custom side lock ignored');
   MANIFEST.overrides=[];
