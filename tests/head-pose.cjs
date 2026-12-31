@@ -103,6 +103,8 @@ function check() {
   for (const side of [-1,1]) {
     const turn = pitch => pose(25*side,pitch,0);
     const atTip = pitch => side*fringeOffset(turn(pitch),bang,...bang.tip)[0];
+    assert.ok(atTip(0)>6 && atTip(0)<10,'centre bang crossed too far over the iris');
+    assert.ok(fringeOffset(turn(0),bang,...bang.tip)[1]<-4,'far edge dropped onto lash');
     assert.ok(atTip(-24)>atTip(0),'fringe should overlap more on a bow');
     for (const pitch of [-30,0,30]) {
       const f = faceAnchors(turn(pitch));
@@ -134,6 +136,49 @@ function check() {
   assert.ok(delay>6 && delay<15,'turning fringe should trail the eye');
   for (let i=0;i<240;i++) stepFringe(1/120,-17,0,0,0,0,0);
   assert.ok(Math.abs(tipX()-still)<1,'fringe did not settle');
+  clearFringeMotion();
+  // Project the actual side-lock plates without a canvas. Check both
+  // draw order and orientation during a reversal, including a held nod.
+  const plates = new Map(), savedCut = lookCut, savedLayers = state.layerVisible;
+  const flags = Object.fromEntries(spiralCuts.map(cut=>[cut.key,true]));
+  state.layerVisible = {...flags,ponytail_left:true,'tail-mint':true,'curl-east':true,'back hair':true};
+  const grids = new Map();
+  lookCut = (id,rect,cols,rows,paint,project) => {
+    if (!grids.has(id)) grids.set(id,new Surface(rect,cols,rows,[0,0,1,1]));
+    const grid = grids.get(id);
+    grid.project(project);
+    assert.equal(grid.audit().failed,0,'folded '+id);
+    plates.set(id,project);
+  };
+  let separation = 0;
+  for (let i=0;i<=96;i++) {
+    const x = 25*Math.sin(Math.PI*i/48), y = -24*Math.sin(Math.PI*i/96);
+    stepPhysics(1/120,1,x,y,-x*.62,0,false);
+    const r = pose(x,y,-x*.62,.5);
+    plates.clear();
+    renderOrnament(r,true);
+    const upper = plates.get('wave-tail-upper-mint'), low = plates.get('wave-tail-low-mint');
+    assert.ok(upper && low && plates.size===9);
+    assert.deepEqual(upper(0,0),low(0,0),'unbound side lock');
+    separation = Math.max(separation,Math.abs(phys.rootAngle-phys.tipAngle));
+  }
+  assert.ok(separation>1,'tip moved rigidly with the root');
+  const order = [...plates.keys()];
+  for (const [back,front] of [['return-upper','upper-mint'],['return-mid','mid'],['return-low','low-mint']]) {
+    assert.ok(order.indexOf('wave-tail-'+back)<order.indexOf('wave-tail-'+front));
+  }
+  state.layerVisible['tail-mint']=state.layerVisible['tail-low']=false;
+  plates.clear(); renderOrnament(pose(0,0,0),true);
+  assert.ok(plates.has('wave-tail-upper') && !plates.has('wave-tail-low'));
+  state.layerVisible.ponytail_left=false;
+  plates.clear(); renderOrnament(pose(0,0,0),true);
+  assert.equal(plates.size,0);
+  lookCut=savedCut; state.layerVisible=savedLayers;
+  MANIFEST.overrides=['tail-mid'];
+  assert.ok(!useSideWave(),'custom coil ignored');
+  MANIFEST.overrides=[];
+  for(let i=0;i<360;i++)stepPhysics(1/120,1,0,0,0,0,false);
+  for (const a of [phys.rootAngle,phys.midAngle,phys.tipAngle])assert.ok(Math.abs(a)<.001,'tail drift');
   clearFringeMotion();
   state.poseLock = false;
   let peak = 0;

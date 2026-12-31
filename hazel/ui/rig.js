@@ -1641,10 +1641,24 @@
         arSmoothstep((y-90)/70));
     }
 
+    function sideBinding(r) {
+      if(r.binding)return r.binding;
+      const {ax,ay,open}=hairGather(r);
+      // The two beads sit on the outer face of the gathering. Moving
+      // the support here keeps the ribbons and the wave on the same pin
+      // without translating the skull. Custom PSD coils keep their UVs.
+      const wave=useSideWave();
+      const turn=arSmoothstep(Math.max(0,r.yaw));
+      const forward=arSmoothstep(r.dz);
+      const cross=(9+9*forward)*(1-.9*open)-turn*(10-10*forward)-4*open*(1-forward);
+      const rise=19-11*open-12.5*turn-forward*(3.5+8*open-4.7*turn);
+      return r.binding={x:ax+(wave?cross:0),y:ay-(wave?rise:0),open,wave};
+    }
+
     function renderOrnament(r,deferBeads=false) {
       const rootX = 461, rootY = 262;
-      const {ax,ay,open}=hairGather(r);
-      const [ox,oy] = r.head(ax,ay);
+      const {x:pinX,y:pinY,open,wave}=sideBinding(r);
+      const [ox,oy] = r.head(pinX,pinY);
       const base = r.headRotation;
       const k = r.headScale*(1+r.lean.backHairScaleDelta*.42);
       const sx = k*(1-.052*r.yaw);
@@ -1657,7 +1671,7 @@
       // radius is always wider than the strand, even on a 2x impulse.
       const rows = 80;
       const rowHeight = layerMeta.ponytail_left.h / rows;
-      const maxDelta = .69*rowHeight*k/(55*sx);
+      const maxDelta = .69*rowHeight*k/((wave?74:55)*sx);
       const samples = [];
       for (let i=0; i<=rows; i++) {
         const v = i*rowHeight + layerMeta.ponytail_left.y-rootY;
@@ -1687,10 +1701,11 @@
         const turn=.043*twist*upper*layerMotion('tail-upper')+.055*lag*mid-.042*lag*low;
         // Pinch the bound hair above the flare. Apply the taper to
         // shared UVs on both faces of the first turn and its mint lining.
-        const bound=1-arSmoothstep((v-9)/49);
+        // The new wave already narrows at the root in its own drawing.
+        const bound=wave?0:1-arSmoothstep((v-9)/49);
         // The top of the coil slips behind the ear as the knot comes
         // into view. Carry both edges and the mint return as one unit.
-        const behind=open*arSmoothstep((v-3)/45)*(1-arSmoothstep((v-58)/78));
+        const behind=wave?0:open*arSmoothstep((v-3)/45)*(1-arSmoothstep((v-58)/78));
         const dx=(x-rootX)*sx*(1+turn)* (1-bound*(.319+.039*open))+11.8*sx*behind
           +free*5*layerMotion('tail-end')*Math.tanh((phys.tipAngle-r.tailEnd)/14);
         const bounce=(phys.ptBounceY+r.breath*.55)*arSmoothstep((y-rootY)/175)
@@ -1710,16 +1725,22 @@
         const swing=i?r.ribbonB:r.ribbonA;
         renderDetailGroup('bow-'+i,(x,y)=>{
           const t=arSmoothstep((y-269)/(i?32:40));
-          return ornament(x+Math.tanh((swing-phys.cherryAngle)/12)*(i?4.5:6.6)*t
-            *layerMotion('bow-'+i+'-silk'),y);
+          const drift=Math.tanh((swing-phys.cherryAngle)/12)*(i?4.5:6.6);
+          const separate=wave?(i?4.8:1.2)+(i?5.2:-3.2)*twist:0;
+          return ornament(x+(drift+separate)*t*layerMotion('bow-'+i+'-silk'),
+            y-(wave?5*t:0));
         },{aa:true});
       };
-      ribbon(1);
-      drawSpiral(r,tail,twist,lag);
+      if(wave)drawSideWave(r,tail,twist,lag);
+      else{
+        ribbon(1);
+        drawSpiral(r,tail,twist,lag);
+      }
       if(!state.layerVisible.cherry_ornament)return;
-      ribbon(0);
       const drawBeads=()=>{
-        const beadScale=1-.227*open;
+        if(wave)ribbon(1);
+        ribbon(0);
+        const beadScale=1-(wave?.106:.227)*open;
         const bead=(x,y,a)=>ornament(rootX+(x-rootX)*beadScale,rootY+(y-rootY)*beadScale-6.3*open,a);
         for(let i=0;i<2;i++){
           const id='bead-'+i;
@@ -1825,7 +1846,7 @@
       if(twin)drawTwinTies(r);
       else if(!long){
         const drawBeads=renderOrnament(r,true);
-        renderDetailGroup('curl-lock',(x,y)=>returnCurlVertex(r,x,y),{aa:true});
+        if(!useSideWave())renderDetailGroup('curl-lock',(x,y)=>returnCurlVertex(r,x,y),{aa:true});
         renderRearGather(r,cast);
         drawBeads?.();
       }

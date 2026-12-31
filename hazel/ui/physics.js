@@ -188,17 +188,21 @@
       stepFringe(dt,ax,ay,az,vx,vy,vz,lateral);
       // 1. Ponytail 3-stage S-wave strand physics (root -> mid -> tip + vertical nod bounce)
       const targetRoot = (-az * 0.58 - ax * 0.12) * gain;
-      const forceRoot = (targetRoot - phys.rootAngle) * 115 - phys.rootVel * 7.4 - vx * 0.26 * gain - (vz+.41*lateral) * 0.24 * gain + state.dragImpulse * 18;
+      // A positive yaw moves the binding to the right. The hanging
+      // strand initially trails to the left, then swings through it.
+      // Bound the impulse on a seek or a sudden change of tracking.
+      const drag = 190*Math.tanh((vx+.41*lateral)/190);
+      const forceRoot = (targetRoot - phys.rootAngle) * 158 - phys.rootVel * 13.8 + drag * 2.65 * gain - vz * .24 * gain + state.dragImpulse * 18;
       phys.rootVel += forceRoot * dt;
       phys.rootAngle = Math.max(-26, Math.min(26, phys.rootAngle + phys.rootVel * dt));
 
       const targetMid = phys.rootAngle * 1.08;
-      const forceMid = (targetMid - phys.midAngle) * 84 - phys.midVel * 5.6 - phys.rootVel * 0.38;
+      const forceMid = (targetMid - phys.midAngle) * 192 - phys.midVel * 15.1 - phys.rootVel * .52 + drag*1.65*gain;
       phys.midVel += forceMid * dt;
       phys.midAngle = Math.max(-32, Math.min(32, phys.midAngle + phys.midVel * dt));
 
       const targetTip = phys.midAngle * 1.12;
-      const forceTip = (targetTip - phys.tipAngle) * 62 - phys.tipVel * 4.4 - phys.midVel * 0.48;
+      const forceTip = (targetTip - phys.tipAngle) * 161 - phys.tipVel * 13.6 - phys.midVel * .74 + drag*1.24*gain;
       phys.tipVel += forceTip * dt;
       phys.tipAngle = Math.max(-38, Math.min(38, phys.tipAngle + phys.tipVel * dt));
 

@@ -224,7 +224,7 @@
         // Allow free outward travel and ease the inward stroke before
         // the thin outline slides underneath the entire adjacent tip.
         const relative=1.68*Math.tanh((arc-.26*r.yaw)*strength/1.68);
-        const slip=relative-.43-.18*arSmoothstep(-r.yaw);
+        const slip=relative-.43-1.4*arSmoothstep(-r.yaw);
         return [px+weight*slip,py+weight*(.95*Math.tanh(lift*strength)-.41*slope*slip)];
       }
       const inherit=1-.23*weight;
@@ -240,8 +240,11 @@
         * arSmoothstep((v-part.wrapStart)/(part.tip[1]-part.wrapStart))*pitchBias*(r.yaw>0?1.58:1.35) : 0;
       const turn=arSmoothstep((Math.abs(r.yaw)-.24)/.65);
       const sweepEnd=part.wrap?turn*arSmoothstep((v-83)/95):0;
+      // The bottom edge rolls away from the receding cheek. It can still
+      // cross the lash on a bow, but not as far as the temple lock.
+      const bow=Math.max(0,-r.pitch);
       const across=sweepEnd*Math.sign(r.yaw)*(r.yaw<0
-        ?6.2+3.4*Math.max(0,-r.pitch):6.4+10.6*Math.max(0,-r.pitch));
+        ?1.35+3.6*bow:2.45+6.2*bow);
       // At a fast reversal the eye clears the centre tip before the
       // hair catches up. Use the same damped input as the hinge so a
       // stopped pose decays to its calibrated shape. Limit the travel
@@ -256,14 +259,20 @@
       const edge=arSmoothstep((v-130)/24)*(1-arSmoothstep((v-158)/37));
       const point=part.wrap?Math.max(0,r.yaw)**2*arSmoothstep((v-158)/32):0;
       const reach=part.wrap&&r.yaw<0?arSmoothstep((v-76)/86)
-        *arSmoothstep(-r.yaw)*(.45+11.35*(1-r.yaw*r.yaw)):0;
+        *arSmoothstep(-r.yaw)*(.45+7.5*(1-r.yaw*r.yaw)):0;
+      // Roll the far edge up more than the centre, carrying the fine
+      // fork and the cast shadow with it. The root stays on the scalp.
+      const rim=arSmoothstep((r.yaw<0?146-u:u-119)/30);
+      const clear=sweepEnd*(.7+2.65*rim)*(1-.45*bow);
+      const roundTip=part.wrap?arSmoothstep((v-162)/26)*((u-140)/20)**2:0;
       return [px*inherit+wrap+across+lag-reach+part.margin*outside*4.6
                 +mix(sweep,4.2*Math.tanh(sweep/4.2),short)*gain
                 +close*veil*arSmoothstep((u-57)/40)*11.9
                 +shell*(r.yaw>0?5.11:.27)+1.47*close*edge*arSmoothstep((u-57)/21)
                 +point*(.94-3.07*arSmoothstep((u-143)/15)),
               py*inherit+mix(drop,1.95*Math.tanh(drop/1.95),short)*gain
-                - (part.wrap ? .18*r.yaw*r.yaw*weight:0)-sweepEnd*(4.5+4.1*r.pitch)-outside*9
+                - (part.wrap ? .18*r.yaw*r.yaw*weight:0)-sweepEnd*(4.5+4.1*r.pitch)-clear-outside*9
+                - 1.72*Math.min(1.3,roundTip)
                 +close*veil*arSmoothstep((u-58)/34)*14.38+point*.429];
     }
 
@@ -1004,6 +1013,11 @@
           // A bow opens a gap above the bead on the tied side.
           dx-=turn*end*rise*(near?-1.1:6.3-5.6*Math.max(0,-r.pitch));
           dy-=turn*end*rise*(near?15:9.6);
+          // Above the knot the silver tips pass in front of the beads.
+          // Pull their ends back across the ear as it turns into view.
+          const cover=end*(1-arSmoothstep(Math.max(0,-away)/.77));
+          dx+=cover*(3.2+2.6*turn);
+          dy+=cover*(3.8+2.7*turn);
         }
       }
       p[0]+=dx*c-dy*s;p[1]+=dx*s+dy*c;

@@ -1542,6 +1542,13 @@
       g.restore();g.strokeStyle='#3e393e';g.lineWidth=.84;g.stroke(edge);
     }
     function tieVertex(r,x,y){
+      // The old low, flat end was hidden by the wide spiral. Keep it
+      // inside the new, higher pin, without moving the skull outline.
+      const binding=sideBinding(r);
+      if(binding.wave){
+        const u=x-CX-69,v=y-280;
+        return r.head(binding.x-4+.84*u+.42*v,binding.y+.53*v+3,.94);
+      }
       if(!r.tieEnds){
         const [u,v]=napeVertex(r,CX+68,212);
         const {ax,ay,open}=hairGather(r);
@@ -1938,6 +1945,116 @@
       const slide=t*looseEnd('tail-mint');
       return [.62*slide-.54*depth*(twist*(1-t)+lag*t)*osc-.48*yaw*depth,
         .36*slide*osc+.31*depth*lag-.14*yaw*depth*osc];
+    }
+
+    // PSD edits address the original split spiral by its source UVs.
+    // Keep that full set together when any of its pieces were replaced.
+    function useSideWave(){
+      return !MANIFEST.overrides?.some(key=>key==='curl-east'||key==='nape-tie'||key.startsWith('tail-'));
+    }
+
+    // The silver side lock turns over twice. The shaded backs disappear
+    // under the next lit surface, while the thin outer ends can slide
+    // past it. Each plate is cached once in strand space, then skinned
+    // to the same live tangent field as the binding.
+    function drawSideWave(r,tail,twist,lag){
+      if(!state.layerVisible.ponytail_left)return;
+      const ink='#514951',edge='#625961',glint='#fffaf2a8';
+      const up=layerMotion('tail-upper')*twist;
+      const roll=layerMotion('tail-mid')*lag;
+      const slip=Math.tanh((phys.tipAngle-r.tailEnd)/8);
+      // The short top fold releases before the long bottom turn. Apply
+      // the bend across neighbouring plates, never at an ink boundary.
+      const carry=key=>{
+        const hinge=capDynamics.get(key);
+        return layerMotion(key)*Math.tanh(.62*hinge.tip);
+      };
+      const high=carry('tail-upper'),low=carry('tail-low');
+      const end=layerMotion('tail-end')*slip;
+      // At the shoulder the lock doubles back. Let that fold travel
+      // across the jacket while the free bottom still trails the turn.
+      const fold=17*Math.tanh((14*high+10*low-7*roll)/17);
+      const mint=state.layerVisible['tail-mint'];
+      const mintWash=(wash,x,y,x1,y1)=>wash(x,y,x1,y1,[
+        [0,'#64817854'],[.32,'#a9e4c9dc'],[.67,'#a6dfc6b0'],[1,'#719d9088']]);
+      const plate=(key,rect,paint,drift=0,colour=false)=>{
+        if(!state.layerVisible[key])return;
+        const [,,w,h]=rect;
+        const slide=drift*layerMotion(key);
+        const point=(x,y)=>{
+          const t=arSmoothstep((y-9)/68),bend=arSmoothstep((y-45)/58);
+          const u=arSmoothstep((y-109)/48);
+          const spread=1+.065*up*t*(1-bend)-.07*roll*bend+.062*r.sinYaw;
+          const dx=t*(slide+(4.8*up-4.2*high)*(1-bend)+(fold*(1-.37*u)-4.1)*bend)
+            +u*end*4.3;
+          const flare=arSmoothstep(y/35)*(1-arSmoothstep((y-45)/48));
+          return tail(468+x*spread+dx+flare*(2.5+3.1*r.sinYaw),
+            259+.956*y+1.5*t*up-2.45*u*roll);
+        };
+        const id='wave-'+key+(colour&&mint?'-mint':'');
+        lookCut(id,rect,Math.ceil(w/5),Math.ceil(h/3),g=>paint(brushLook(g)),point,
+          {compact:[Math.ceil(w/11),Math.ceil(h/6)],mipmaps:true});
+      };
+      plate('tail-root',[-17,-10,57,53],({fill,wash})=>{
+        fill('M-13 0 Q-3 -13 20 1 Q34 9 37 32 L8 40 Q5 18 -13 12Z',
+          wash(4,0,18,38,[[0,'#50454f'],[.6,'#797176'],[1,'#aea6a8']]),ink,.78);
+      });
+      // Loose filament behind the top fold, with a second, shorter hook.
+      plate('tail-return-upper',[0,-8,64,101],({fill,line})=>{
+        fill('M5 -4 C48 -5 65 46 54 73 Q49 83 38 87 Q64 69 54 36 Q43 4 5 -4Z',
+          '#cec8c8',edge,.64);
+        line('M5 -5 C47 -5 61 11 54 43','#625761cc',.79);
+      },4.6*up+1.65*r.sinYaw-6.6*high);
+      plate('tail-return-low',[-19,110,54,74],({fill,wash})=>{
+        fill('M-14 114 C36 119 41 150 6 165 Q-8 172 -4 181 C-22 168 7 161 9 147 Q11 130 -14 114Z',
+          wash(4,127,21,165,[[0,'#514953'],[.46,'#807880'],[1,'#b5aeb0']]),ink,.77);
+      },-2*roll);
+      plate('tail-end',[-21,123,58,76],({fill,line,wash})=>{
+        fill('M18 125 C39 143 20 155 3 166 Q-23 182 9 197 Q-31 186 -7 162 C6 151 21 144 18 125Z',
+          wash(18,139,-2,181,[[0,'#726974'],[.44,'#aaa2a7'],[.85,'#d2cbca'],[1,'#c2bbbf']]),edge,.8);
+        line('M17 151 C10 162 -20 172 -7 186','#ece5dfb5',.85);
+        line('M13 157 Q-22 180 1 196','#504855a0',.63);
+      },2*slip);
+      plate('tail-return-mid',[-42,48,63,81],({fill,line,wash})=>{
+        fill('M12 50 Q-5 62 -28 81 C-55 109 -22 122 18 124 L-8 105 Q-33 95 12 50Z',
+          wash(-31,80,-3,125,[[0,'#bcb4b5'],[.54,'#d6cfce'],[1,'#827780']]),edge,.84);
+        line('M-19 74 Q-60 109 -10 123','#6d646fbe',.72);
+        line('M-24 83 Q-48 116 -9 118',glint,.94);
+      },-2.85*roll);
+      // The darker underside runs behind the mint return and under the
+      // shoulder fold. The two changes in depth need different shading.
+      plate('tail-mid',[-25,0,64,108],({fill,line,wash})=>{
+        fill('M2 2 C20 36 -10 52 -17 71 Q-25 92 7 106 C-4 86 20 78 29 54 Q43 18 2 2Z',
+          wash(-13,46,26,67,[[0,'#908790'],[.31,'#a9a1a7'],[.58,'#89828b'],[1,'#625d68']]),ink,.91);
+        line('M11 22 C15 52 -17 67 -6 86','#e7dfd87a',1.2);
+        line('M1 9 Q13 34 -4 54','#554d594f',.82);
+      });
+      plate('tail-upper',[-4,-7,61,95],({fill,line,wash})=>{
+        fill('M0 -4 C37 -1 54 26 48 51 Q44 68 18 75 Q10 77 4 85 C31 53 24 18 0 -4Z',
+          wash(12,24,52,40,[[0,'#aba5a8'],[.42,'#d7d2d1'],[.75,'#d1cbcb'],[1,'#ada5ab']]),ink,.92);
+        fill('M2 -2 Q36 12 46 34 Q31 15 27 24 Q15 7 2 -2Z','#fff9ed4f');
+        fill('M45 32 Q53 62 20 74 Q43 56 45 32Z','#79737e38');
+        if(mint)fill('M6 2 C42 19 40 59 8 80 C30 50 26 24 6 2Z',mintWash(wash,8,3,24,76));
+        line('M15 10 C38 30 32 60 10 77','#fffdf685',.91);
+        line('M34 9 C51 28 56 59 32 69','#82798085',.67);
+        line('M39 22 Q47 34 43 44','#f8fff578',1.2);
+      },0,true);
+      if(state.layerVisible['back hair']){
+        plate('curl-east',[-4,9,30,79],({fill,line})=>{
+          fill('M8 13 Q25 34 14 61 Q9 74 1 81 Q23 47 8 13Z','#efeae5ab');
+          line('M10 15 Q30 49 3 82','#645c6599',.58);
+        },2.8*up);
+      }
+      plate('tail-low',[-32,57,72,106],({fill,line,wash})=>{
+        fill('M-11 60 C-26 91 1 96 22 110 C41 123 36 144 12 157 C32 126 -8 131 -24 108 Q-40 86 -11 60Z',
+          wash(-17,61,-4,151,[[0,'#939096'],[.26,'#b8b2b6'],[.55,'#d6cfce'],[.74,'#c9c1c3'],[1,'#736d78']]),ink,.93);
+        fill('M-28 93 C-19 117 20 115 25 137 Q-3 120 -13 117 Q-27 107 -28 93Z','#f6eee85e');
+        if(mint)fill('M-13 65 C-29 97 4 103 21 118 Q32 128 27 135 C21 115 -40 111 -13 65Z',
+          mintWash(wash,-14,65,17,122));
+        line('M-18 79 C-22 106 23 109 27 131','#f7fff5ad',1.05);
+        line('M-20 110 Q-14 119 11 125','#75697380',.65);
+        line('M0 99 C42 113 42 137 22 151','#786c79ab',.73);
+      },0,true);
     }
 
     function drawSpiral(r,tail,twist,lag){
