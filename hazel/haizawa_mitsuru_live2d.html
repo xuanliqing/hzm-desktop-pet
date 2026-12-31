@@ -2790,7 +2790,19 @@ function createStudioHistory({shared, restore, warn}) {
       };
     }
 
-    function lidGeometry(amount, smile, glare, curvature=0) {
+    // The eyelids follow a convex arc in the socket. Project each shared
+    // control point once, including the lash wing. Coordinates are in the
+    // local eye frame, with positive x always pointing towards the nose.
+    function projectLidPoint(point,basis) {
+      const radius=43;
+      const x=point.x;
+      const z=radius-Math.sqrt(radius*radius-x*x);
+      point.x-=basis.orbitSin*z*(.54+.38*basis.far);
+      point.y+=basis.orbitPitch*z*.62;
+    }
+
+    function lidGeometry(amount, smile, glare, basis) {
+      const curvature=basis?.curve||0;
       const open = arClamp(amount, 0, 1);
       const wide = Math.max(0, amount - 1);
       const s = 10.2 - 5.15 * smile;
@@ -2819,7 +2831,7 @@ function createStudioHistory({shared, restore, warn}) {
       if(curvature){
         for(const a of new Set([...upper,...lower,...crestLeft,...crestRight])){
           const radius=arClamp(a.x/24,-1.23,1.15);
-          a.x+=curvature*2.42*(radius*radius-.36);
+          projectLidPoint(a,basis);
           a.y+=curvature*(1.68*radius*radius-.71)*(.52+.48*open);
         }
       }
@@ -2862,10 +2874,12 @@ function createStudioHistory({shared, restore, warn}) {
       // Use the same gaze in both sockets. The far eyelids foreshorten
       // more than the iris, especially when looking toward the nose.
       const near=Math.max(0,yaw*dir);
-      const focus=2.45+.45*far-.85*near;
+      // The cornea sits ahead of the lid chord. Keep the pupils on
+      // one sightline even when the temporal corner is disappearing.
+      const focus=2.45+.45*far-.85*near+2.35*(basis?.orbitSin||0);
       return {
         x:focus+5.45*dir*x*(1-.13*far),y:-.12+3.85*y+phys.hlBounceY*.16,
-        width:(basis?.iris||1)*Math.cos(angle),height:1.035*Math.cos(pitch),
+        width:(basis?.iris||1)*Math.cos(angle),height:(1.035-.075*yaw*yaw)*Math.cos(pitch),
         pupilWidth:1-.046*x*x+.126*far,pupilHeight:1-.037*y*y-.042*far,
         pupilX:.62*x-.36*dir*far,pupilY:.54*y,tilt:-angle*pitch*.63
       };
@@ -3183,7 +3197,7 @@ function createStudioHistory({shared, restore, warn}) {
         const eye = MANIFEST.eyes[side];
         const opening = isR ? blinkR : blinkL;
         const basis=isR?sockets?.a:sockets?.b;
-        const lid = lidGeometry(opening, smile, state.p.ParamGlare,basis?.curve);
+        const lid = lidGeometry(opening, smile, state.p.ParamGlare,basis);
         g.save();
         g.translate(eye.center[0] + (isR ? offR : offL), eye.center[1] + (isR ? yOffR : yOffL));
         g.rotate(isR ? tiltR : tiltL);
@@ -3329,7 +3343,11 @@ function createStudioHistory({shared, restore, warn}) {
       const smile = arClamp(form, -1, 1);
       const length = 8.7 + smile * 2.4 + open * 1.55 + spread * 2.05;
       const pursed=p.ParamPleading*(1-arSmoothstep(open/.18));
-      const w = length * (1 - .33 * round) * (1 - Math.abs(nx) * .135) * (1-.159*pursed);
+      const w = length * (1 - .33 * round) * (1 - Math.abs(nx) * .135 - .116*nx*nx) * (1-.159*pursed);
+      // Both corners recede behind the centre of the lips. Use these
+      // same projected arcs for the smile, open mouth and teeth mask.
+      const corner=.19*nx*w;
+      const left=-w-corner,right=w-corner;
       const h = open * (13.9 + 2.6 * round) * (1 - .028*ny*ny + .073*ny);
       const press = p.ParamPuff * (1 - open);
       const center = .35 + .68 * press;
@@ -3354,14 +3372,14 @@ function createStudioHistory({shared, restore, warn}) {
       // opening, its lower edge and the upper lip independent of any
       // tongue, highlight or tooth shape drawn inside the mask.
       const upper=new Path2D();
-      upper.moveTo(-w,ly);
-      upper.bezierCurveTo(-w*breadth,control+.45*pursed,-w*.36,top-.16*pursed,0,top);
-      upper.bezierCurveTo(w*.36,top-.16*pursed,w*breadth,control+.32*pursed,w,ry);
+      upper.moveTo(left,ly);
+      upper.bezierCurveTo(left*breadth,control+.45*pursed,-w*.36,top-.16*pursed,0,top);
+      upper.bezierCurveTo(w*.36,top-.16*pursed,right*breadth,control+.32*pursed,right,ry);
       // Both lips share the same x parametrisation. The gap tends to zero
       // at the corners and is nonnegative even for a crooked, small smile.
       const outline=path=>{
-        path.bezierCurveTo(w*breadth,control+h*.68,w*.36,bottom,0,bottom);
-        path.bezierCurveTo(-w*.36,bottom,-w*breadth,control+h*.68,-w,ly);
+        path.bezierCurveTo(right*breadth,control+h*.68,w*.36,bottom,0,bottom);
+        path.bezierCurveTo(-w*.36,bottom,left*breadth,control+h*.68,left,ly);
       };
       if(open>.012){
         const cavity=new Path2D(upper);
@@ -3412,7 +3430,7 @@ function createStudioHistory({shared, restore, warn}) {
         }
         g.restore();
         const lower=new Path2D();
-        lower.moveTo(w,ry);
+        lower.moveTo(right,ry);
         outline(lower);
         g.lineWidth=.46;
         g.strokeStyle='rgba(141,68,78,.65)';
@@ -3434,7 +3452,7 @@ function createStudioHistory({shared, restore, warn}) {
       // Closed neutral lips have a tiny break in the middle, with darker
       // corners. Keep some width at rest, even when the top teeth disappear.
       const centerAlpha = arClamp(shade * .85 - .34 + open * 2.3 + .33 * Math.abs(smile) + .62*pursed, .045, .96);
-      g.strokeStyle = stops(g.createLinearGradient(-w, 0, w, 0), [
+      g.strokeStyle = stops(g.createLinearGradient(left, 0, right, 0), [
         [0, 'rgba(125,70,72,.80)'], [.13, 'rgba(143,82,83,.79)'],
         [.5, 'rgba(150,91,95,' + centerAlpha + ')'],
         [.87, 'rgba(143,82,83,.79)'], [1, 'rgba(125,70,72,.80)']
@@ -4544,7 +4562,11 @@ function createStudioHistory({shared, restore, warn}) {
       // Only the silhouette toward the turn rounds out at mouth height.
       // cheekArc vanishes on the opposite side and on a straight gaze.
       const fullness=arSmoothstep((y-212)/32)*(1-arSmoothstep((y-244)/30));
-      const round=2.26*cheekArc*fullness*(1-.4*state.p.ParamPuff)*(1-.14*r.pitch*r.pitch);
+      // The silhouette is tangent to the cheekbone, not a meridian
+      // painted on the face. It turns in below the eye, out over the
+      // cheek, then leaves the surface before the corner of the mouth.
+      const round=cheekArc*fullness*(2.26+5.6*turn)*(1-.4*state.p.ParamPuff)*(1-.14*r.pitch*r.pitch);
+      const temple=turn*cheekArc*(1-arSmoothstep((y-202)/24))*arSmoothstep((y-150)/43);
       const lift=Math.max(0,r.pitch);
       const bow=Math.max(0,-r.pitch);
       const arc=arSmoothstep((y-243)/43);
@@ -4557,10 +4579,15 @@ function createStudioHistory({shared, restore, warn}) {
       const curve=front*arSmoothstep((y-242)/26)*arSmoothstep(width/36);
       const angle=arSmoothstep((width-31)/26);
       const mandible=r.yaw*turn*angle*(1-front)*3.2*Math.exp(-(((y-244)/16.34)**2));
-      const chinLead=4.5*r.yaw*arc*(1-arSmoothstep(width/60));
+      const chinLead=(4.5-2.4*turn)*r.yaw*arc*(1-arSmoothstep(width/60));
+      // Lengthen the visible underside on the near side. Let the
+      // opposite cheek flow under the mouth before meeting the chin.
+      const taper=turn*arc*(4.1+2.4*front*arSmoothstep(width/38)-1.62*cheekArc);
+      const jawTurn=turn*arSmoothstep((y-226)/41)*arSmoothstep(width/46);
       const underside=r.yaw*turn*Math.tanh(u/16)*arSmoothstep((y-263)/21)*2.19;
-      return [CX+px+hollow+hook+chinLead-1.13*r.yaw*curve+mandible+Math.sign(u)*round,
-        186+py-2.47*lower*turn+mass+below+corner-underside];
+      return [CX+px+hollow+hook+chinLead-1.13*r.yaw*curve+mandible
+          +Math.sign(u)*(round+4.3*temple+jawTurn*(6.2*front-2.45*cheekArc)),
+        186+py-2.47*lower*turn+mass+below+corner-underside+taper];
     }
 
     function earLocal(r,side,x,y) {
@@ -4577,7 +4604,11 @@ function createStudioHistory({shared, restore, warn}) {
         -side*(side<0?11.7:9.5)*arSmoothstep(near/.34)*(1-arSmoothstep((near-.41)/.57));
       const dy=(y-214)*(1-(side>0?.231:.165)*near-.19*far)+214+(side>0?-3.2:1.58)*near
         -r.sinPitch*(sideDepth*c-side*64*s+.15*(y-214));
-      return [CX+dx,dy,1-.035*near-.13*far];
+      // The unadorned temple conceals most of the helix until the
+      // back of the head clears it on a downward turn.
+      const tuck=side<0?near*near*(1-1.22*Math.max(0,-r.pitch)):0;
+      const reveal=side>0?near*near:0;
+      return [CX+dx+14*tuck+5.6*reveal,dy-4*tuck+2.7*reveal,1-.035*near-.13*far];
     }
 
     function earVertex(r,side,x,y) {
@@ -4596,34 +4627,35 @@ function createStudioHistory({shared, restore, warn}) {
         const far=Math.max(0,sign*r.yaw),near=Math.max(0,-sign*r.yaw);
         const depth=far*(.20+.80*far);
         const down=Math.max(0,-r.pitch);
-        const scale=state.headMode==='parallax'?1-.13*far:1-(.34+.04*down)*depth+.018*near*near;
-        const height=(1-.052*r.pitch*r.pitch)*(1-.13*depth);
+        const scale=state.headMode==='parallax'?1-.13*far:1-(.393+.074*down)*depth+.047*near*near;
+        const height=(1-.052*r.pitch*r.pitch)*(1-.125*depth+.087*near*near);
         // Monotone travel towards the temple. Over-opening and then
         // reversing the near orbit made the eye slide during a slow pan.
         const orbit=near*near;
-        const position=sign*(7.8*orbit-(3.7+1.8*down)*depth);
-        const tilt=r.yaw*(.012+.075*r.pitch-.052*depth-.023*orbit);
-        const lift=1.05*orbit-depth*(2.1+1.9*r.pitch);
+        const position=sign*(8.65*orbit-(1.23+1.8*down)*depth);
+        const tilt=r.yaw*(.012+.075*r.pitch-.084*depth-.038*orbit);
+        const lift=1.05*orbit-depth*(3.65+1.9*r.pitch);
         // The eyelid rotates around the eyeball. Its inner and outer
         // corners travel different distances. Preserve corneal roundness
         // when the visible opening narrows on the far side.
         return {x:ex-x+position,y:ey-y+lift,bx:bx-x+position*.78+1.4*r.yaw,by:by-166.9+turn*3.5+.7*lift,
-          scale,height,tilt,curve:.83*depth-.33*near,iris:1+.102*depth-.025*orbit,far,yaw:r.yaw,pitch:r.pitch,roll:r.headRotation};
+          scale,height,tilt,curve:.83*depth-.33*near,iris:1+.177*depth-.033*orbit,
+          orbitSin:-sign*s,orbitPitch:r.sinPitch,far,yaw:r.yaw,pitch:r.pitch,roll:r.headRotation};
       };
       const [mx,my]=MANIFEST.mouth_center;
       const [x,y]=projectFace(r,mx,my);
       const [nx,ny]=projectFace(r,384.7,233);
       const [cx,cy]=projectFace(r,384.7,284);
       const a=socket('r'),b=socket('l');
-      const nose=[nx+10.8*s*r.cosPitch,ny-9*r.sinPitch-1.6*turn];
-      return {a,b,mx:x-mx+3.35*s,my:y-my+.41*turn,nose,chin:[cx,cy],
+      const nose=[nx+(10.8+5.9*turn)*s*r.cosPitch,ny-11*r.sinPitch-1.6*turn];
+      return {a,b,mx:x-mx+(3.35+2.1*turn)*s,my:y-my+1.95*turn,nose,chin:[cx,cy],
         brows:[a.bx,b.bx,a.by,b.by,a.scale,b.scale,a.tilt,b.tilt]};
     }
 
     // Shade the moving cheekbone and the underside of the jaw in the
     // same projected space as the face. Keep the cel edge, with a soft
     // band of warm bounce above it. Both renderers clip this to the skin.
-    function drawFacialRelief(g,r) {
+    function drawFacialRelief(g,r,f) {
       const tilt=r.yaw*r.yaw;
       const down=Math.max(0,-r.pitch);
       const contour=jawProjection(r);
@@ -4638,6 +4670,33 @@ function createStudioHistory({shared, restore, warn}) {
       g.globalAlpha=.21+.35*tilt+.14*down;
       g.fillRect(-176,-146,352,282);
       g.restore();
+      if(tilt>0){
+        // Project the light across the plane from the nose to the
+        // cheek silhouette. The narrow reflected band follows that rim
+        // during a nod. Keep the lit plane on the camera-facing cheek.
+        const side=Math.sign(r.yaw);
+        const [x,y]=f.nose;
+        const edge=projectFace(r,CX+side*69,234)[0];
+        g.save();
+        g.translate(x,y);
+        g.scale(side,1);
+        const width=side*(edge-x);
+        g.fillStyle=stops(g.createLinearGradient(-104,-9,width,1),[
+          [0,'#b7635761'],[.21,'#e69b8e26'],[.41,'#fffdfb8a'],
+          [.68,'#fffafc30'],[.75,'#f1a89900'],[.88,'#e6978c4a'],
+          [.97,'#c87e795e'],[1,'#e7a49b38']]);
+        g.globalAlpha=.91*tilt;
+        g.fillRect(-142,-146,216,235);
+        // Keep the fine painted nose mark. Its soft contact on the
+        // near side separates the tip from the recessed bridge.
+        if(state.layerVisible['nose-bridge']!==false){
+          g.scale(1,1.48);
+          g.fillStyle=stops(g.createRadialGradient(-2,-2,0,-2,-2,7),[
+            [0,'#d7827629'],[.58,'#f0ad9415'],[1,'#f7ae9b00']]);
+          g.fillRect(-10,-10,16,17);
+        }
+        g.restore();
+      }
       for(const side of [-1,1]){
         const near=Math.max(0,-side*r.yaw),far=Math.max(0,side*r.yaw);
         const [x,y]=projectFace(r,CX+side*65,226);
@@ -4666,7 +4725,8 @@ function createStudioHistory({shared, restore, warn}) {
       renderDetailGroup('jaw-plane',(x,y)=>{
         const [px,py]=projectFace(r,x,y);
         const rim=arSmoothstep((y-240)/40);
-        return r.head(px,py,1,(.12+.024*r.yaw*r.yaw+.292*up-.077*down)*rim);
+        const near=arSmoothstep(-(x-CX)*r.yaw/41);
+        return r.head(px,py,1,(.12+(.18+.24*near)*r.yaw*r.yaw+.38*up-.077*down)*rim);
       },{clip:2});
       renderDetailGroup('jaw-stroke',(x,y)=>{
         const [px,py]=projectFace(r,x,y);
@@ -4685,7 +4745,7 @@ function createStudioHistory({shared, restore, warn}) {
       if(key==='nose-ridge'){
         dx=u*(.84+.14*turn)-yaw*(1.24+base*4.05);
         dy=v*(.92+.23*turn)+.63*pitch+.44*turn;
-        opacity=.32+.39*turn-.091*Math.max(0,pitch)-.037*yaw;
+        opacity=.32+.21*turn-.091*Math.max(0,pitch)-.037*yaw;
       }else if(key==='nose-under'){
         dx-=1.48*yaw;
         dy=v*(1+.29*pitch)+.7*pitch;
@@ -4729,7 +4789,7 @@ function createStudioHistory({shared, restore, warn}) {
         renderDetailGroup(key,(x,y)=>nasalPlane(r,f,key,x,y),{clip:2});
       }
       liveSurface('expression',[263,103,244,194],r.head,g=>{
-        if(state.layerVisible.face&&state.layerVisible['face-skin'])drawFacialRelief(g,r);
+        if(state.layerVisible.face&&state.layerVisible['face-skin'])drawFacialRelief(g,r,f);
         drawComplexion(g,mx,my,a.x,b.x,a.y,b.y,f);
         const m = state.micro;
         const openL = arClamp(p.ParamEyeLOpen + m.eyeOpen * arSmoothstep(p.ParamEyeLOpen / .25), 0, 1.2) * blink;
@@ -4876,7 +4936,7 @@ function createStudioHistory({shared, restore, warn}) {
       prepareFringe();
       crownGuide();
       const shadow=state.layerVisible['front hair']&&state.fringeShadow
-        ?fringeProjection(r,.6-1.94*r.yaw,2.75+.46*r.dz-1.25*r.pitch,.075):null;
+        ?fringeProjection(r,.6-3.2*r.yaw,2.75+.46*r.dz-1.25*r.pitch,.075+.049*r.yaw*r.yaw):null;
       return {shadow};
     }
 
@@ -5195,7 +5255,11 @@ function createStudioHistory({shared, restore, warn}) {
       const bound=u<0?1:.34;
       const offsetX=x+dx+Math.sign(u)*(span-inset-arc*bound*7.3)+top+pull+7.35*returnWest+rollOut;
       const [outward,vertical]=domeOffset(r,u,y,offsetX);
-      const px=offsetX+outward;
+      // Keep a round rear silhouette on the exposed side. Above the
+      // ear the crown curves in, then opens again at the lower bob.
+      const shoulderRoll=opened*contour*((u<0?7.1:1.4)*curve
+        +7.2*Math.exp(-(((y-177)/42)**2))-3.8*arSmoothstep((y-201)/48));
+      const px=offsetX+outward-Math.sign(u)*shoulderRoll;
       // Carry the shaded lining behind the exposed cheek as the bob
       // turns. Fade to zero before the ear and the separate free ends.
       const liningDrop=shell?free*(1-arSmoothstep((Math.abs(u)-53)/42))
@@ -6498,9 +6562,23 @@ function createStudioHistory({shared, restore, warn}) {
       // around the forehead. Begin below the fork to avoid a scalp seam.
       // Even on a downward glance the centre tip stays on the forward
       // side of the brow. Do not reverse the wrap at negative pitch.
-      const pitchBias=1+.32*r.pitch;
+      // A bow brings the lower edge across the far pupil. The painted
+      // part is off-centre, so the loose and tied sides meet the iris
+      // at different longitudes. The small child lock inherits this arc.
+      const pitchBias=1+.14*r.pitch;
       const wrap=part.wrap ? r.yaw*Math.abs(r.yaw)*part.wrap[r.yaw>0?1:0]
         * arSmoothstep((v-part.wrapStart)/(part.tip[1]-part.wrapStart))*pitchBias*(r.yaw>0?1.58:1.35) : 0;
+      const turn=arSmoothstep((Math.abs(r.yaw)-.24)/.65);
+      const sweepEnd=part.wrap?turn*arSmoothstep((v-83)/95):0;
+      const across=sweepEnd*Math.sign(r.yaw)*(r.yaw<0
+        ?6.2+3.4*Math.max(0,-r.pitch):6.4+10.6*Math.max(0,-r.pitch));
+      // At a fast reversal the eye clears the centre tip before the
+      // hair catches up. Use the same damped input as the hinge so a
+      // stopped pose decays to its calibrated shape. Limit the travel
+      // to the free end and share it with the fine lock alongside it.
+      const lag=part.wrap?-11*weight*Math.tanh(a.drive*state.physGain/204)
+        *Math.min(1,strength)*arSmoothstep(Math.abs(a.drive)/180):0;
+      const outside=arSmoothstep(-r.yaw*part.margin)*weight;
       const close=part.margin<0?Math.max(0,r.yaw):0;
       const veil=arSmoothstep((v-part.hinge)/37)*(1-arSmoothstep((v-130)/74));
       const shell=part.wrap?r.yaw*arSmoothstep((v-part.hinge)/42)*
@@ -6509,12 +6587,13 @@ function createStudioHistory({shared, restore, warn}) {
       const point=part.wrap?Math.max(0,r.yaw)**2*arSmoothstep((v-158)/32):0;
       const reach=part.wrap&&r.yaw<0?arSmoothstep((v-76)/86)
         *arSmoothstep(-r.yaw)*(.45+11.35*(1-r.yaw*r.yaw)):0;
-      return [px*inherit+wrap-reach+mix(sweep,4.2*Math.tanh(sweep/4.2),short)*gain
+      return [px*inherit+wrap+across+lag-reach+part.margin*outside*4.6
+                +mix(sweep,4.2*Math.tanh(sweep/4.2),short)*gain
                 +close*veil*arSmoothstep((u-57)/40)*11.9
                 +shell*(r.yaw>0?5.11:.27)+1.47*close*edge*arSmoothstep((u-57)/21)
                 +point*(.94-3.07*arSmoothstep((u-143)/15)),
               py*inherit+mix(drop,1.95*Math.tanh(drop/1.95),short)*gain
-                - (part.wrap ? .18*r.yaw*r.yaw*weight:0)
+                - (part.wrap ? .18*r.yaw*r.yaw*weight:0)-sweepEnd*(4.5+4.1*r.pitch)-outside*9
                 +close*veil*arSmoothstep((u-58)/34)*14.38+point*.429];
     }
 
@@ -6682,7 +6761,7 @@ function createStudioHistory({shared, restore, warn}) {
         const gap=arClamp(4.5+.62*r.dz-1.04*r.pitch+.13*part.depth
           +.94*Math.abs(bend)-1.07*lift+(part.wrap?.6:0),2.25,7.6);
         const shadow=!renderer.bobView&&castsHairShadow(part.key)?
-          fringeProjection(r,.69-1.96*r.yaw-.81*bend,small?gap*.61:gap,small?.062:.106):null;
+          fringeProjection(r,.69-3.15*r.yaw-.81*bend,small?gap*.61:gap,small?.062:.106+.044*r.yaw*r.yaw):null;
         illuminateLock(r,part,rect,hairGrid(part,rect),shadow);
         drawEndLocks(r,part,rect,shadow);
       }
@@ -6705,7 +6784,10 @@ function createStudioHistory({shared, restore, warn}) {
       const curve=(Math.hypot(u,13)-13);
       const radius=(.077+.105*fore)*curve;
       const foreshorten=.044*u*turn*turn;
-      const latitude=(1-.19*r.pitch)*turn*(pole+band-radius);
+      // Foreshorten the travel of the roots above the highlight.
+      // The separated ends below the brow have the larger radius.
+      const poleArc=9.3*turn*turn*(1-arSmoothstep((y-49)/94));
+      const latitude=(1-.19*r.pitch)*turn*(pole+band-radius-poleArc);
       const weight=taper*rim;
       return [(latitude-foreshorten)*weight,
         (.112*side*(.41+.59*fore)+.026*r.pitch*side)*weight];
@@ -6918,13 +7000,16 @@ function createStudioHistory({shared, restore, warn}) {
         // Roll the ends together in the local frame, leaving the seam
         // under the temple even as the neck and shoulders turn.
         const outer=arSmoothstep((d-72)/51);
-        const dx=-open*22.5*arSmoothstep((y-204+15*outer)/88)+fan*(6-3*outer);
-        const dy=-open*6.78*arSmoothstep((y-180)/67)+fan*(12+4*outer);
+        const dx=-open*14.5*arSmoothstep((y-204+15*outer)/88)+fan*(1-3*outer);
+        const dy=-open*11*arSmoothstep((y-180)/73)+fan*(7+4*outer);
         const c=r.headScale*Math.cos(r.headRotation),s=r.headScale*Math.sin(r.headRotation);
         p[0]+=dx*c-dy*s;
         p[1]+=dx*s+dy*c;
       }
-      p[2]*=1-.041*open-.076*across;
+      // The rear lining is in the shade of the cheek lock. Keep a
+      // strip of silver at the moving edge of the short outer feather.
+      const lining=arSmoothstep((y-188)/56)*(1-arSmoothstep((d-96)/26));
+      p[2]*=1-(.041+.17*lining)*open-.076*across;
       return drapeLock(r,spec.key,x,y,p);
     }
 
@@ -7117,7 +7202,7 @@ function createStudioHistory({shared, restore, warn}) {
         // Move along a whole row so the tips keep their painted width.
         if(west&&state.hairStyle==='bob'&&spec.key.startsWith('temple-')){
           const fall=turn*arSmoothstep((y-158)/82);
-          dx-=fall*(4.2+2.5*r.pitch);
+          dx-=fall*(1.8+2.5*r.pitch);
           dy+=fall*12;
         }
         if(outerLock){
@@ -7199,6 +7284,37 @@ function createStudioHistory({shared, restore, warn}) {
         const hold=(west+east*.76)*seam*shoulder;
         dx-=.55*hold;
         dy-=1.32*hold;
+      }
+      if(state.hairStyle==='bob'&&!outerLock&&spec.key.startsWith('temple-')){
+        // The temple is one curved sheet with the wing and the backing.
+        // Keep a common root at the crown. Below the eye turn the tip
+        // towards the cheek, rolling the far edge over the sideburn.
+        const west=spec.side<0;
+        const turn=arSmoothstep((Math.abs(away)-.24)/.63);
+        const rim=arSmoothstep((row-102)/88);
+        const hook=arSmoothstep((row-195+14*r.pitch)/50);
+        const near=away<0;
+        const inward=near?(west?-3.3*rim+3.4*hook:-6.4*rim+12.6*hook)
+          :(west?.3*rim+6.9*hook:.4*rim+8.3*hook);
+        dx-=spec.side*turn*inward;
+        dy+=turn*hook*(near?(west?7.3:3.7):(west?-.8:9.4));
+        if(near&&west){
+          const tip=turn*arSmoothstep((y-211)/31);
+          dx+=tip*3.6;
+          dy+=tip*7.8;
+        }
+        if(!west){
+          // At the bottom of the silver lock the tangent is almost
+          // horizontal. Roll the last few millimetres back up the cheek.
+          const end=arSmoothstep((y-200)/39);
+          const round=arSmoothstep((x-CX-85)/29)*Math.exp(-(((y-153)/36)**2));
+          dx-=turn*(near?2.7:6.1)*round;
+          const rise=near?arSmoothstep((85-(x-CX))/31):arSmoothstep((82-(x-CX))/26);
+          // The exposed ear and the cheek have different radii.
+          // A bow opens a gap above the bead on the tied side.
+          dx-=turn*end*rise*(near?-1.1:6.3-5.6*Math.max(0,-r.pitch));
+          dy-=turn*end*rise*(near?12:9.6);
+        }
       }
       p[0]+=dx*c-dy*s;p[1]+=dx*s+dy*c;
       p[2]*=1-Math.max(0,away)*t*(arc?.058:.036);

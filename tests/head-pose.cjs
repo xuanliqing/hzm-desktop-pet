@@ -62,6 +62,44 @@ function check() {
       if (x) assert.ok(x*(f.a.scale-f.b.scale)>0,'far lid should narrow');
     }
   }
+  // Hold the turn through a nod. A translated or uniformly scaled
+  // expression plate loses both the nose lead and the changing arcs.
+  const bang = lockByKey.get('fringe-center');
+  for (const side of [-1,1]) {
+    const turn = pitch => pose(25*side,pitch,0);
+    const atTip = pitch => side*fringeOffset(turn(pitch),bang,...bang.tip)[0];
+    assert.ok(atTip(-24)>atTip(0),'fringe should overlap more on a bow');
+    for (const pitch of [-30,0,30]) {
+      const f = faceAnchors(turn(pitch));
+      const mouth = MANIFEST.mouth_center[0]+f.mx;
+      assert.ok(side*(f.nose[0]-mouth)>5 && side*(mouth-f.chin[0])>3,
+        'nose, lips and chin lost their depth order');
+      const [near,far] = side>0 ? [f.a,f.b] : [f.b,f.a];
+      assert.ok(far.scale/near.scale<.74 && far.scale/near.scale>.6);
+      for (const eye of [near,far]) {
+        const lid = lidGeometry(1,0,0,eye);
+        const corners = lid.outer.x+lid.inner.x;
+        assert.ok(eye===near ? corners<-2 : corners>2,'flat eyelid chord');
+        for (const gaze of [-1,0,1]) {
+          const iris = irisPose(eye===f.a?1:-1,gaze,0,eye);
+          assert.ok(iris.x>lid.outer.x && iris.x<lid.inner.x && iris.width>0);
+        }
+        const closed = lidGeometry(0,1,0,eye);
+        assert.deepEqual(closed.upper,closed.lower,'open seam in a blink');
+      }
+    }
+  }
+  // Simulate a fast reversal and let the same tip settle without
+  // resetting the springs. Its fine neighbour inherits the same motion.
+  const moving = pose(-17,0,0);
+  const tipX = () => fringeOffset(moving,bang,...bang.tip)[0];
+  const still = tipX();
+  for (let i=0;i<30;i++) stepFringe(1/120,25-42*(i+1)/30,0,0,-168,0,0);
+  const delay = tipX()-still;
+  assert.ok(delay>6 && delay<15,'turning fringe should trail the eye');
+  for (let i=0;i<240;i++) stepFringe(1/120,-17,0,0,0,0,0);
+  assert.ok(Math.abs(tipX()-still)<1,'fringe did not settle');
+  clearFringeMotion();
   state.poseLock = false;
   let peak = 0;
   function track(x,y,seconds) {

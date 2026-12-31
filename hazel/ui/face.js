@@ -22,7 +22,19 @@
       };
     }
 
-    function lidGeometry(amount, smile, glare, curvature=0) {
+    // The eyelids follow a convex arc in the socket. Project each shared
+    // control point once, including the lash wing. Coordinates are in the
+    // local eye frame, with positive x always pointing towards the nose.
+    function projectLidPoint(point,basis) {
+      const radius=43;
+      const x=point.x;
+      const z=radius-Math.sqrt(radius*radius-x*x);
+      point.x-=basis.orbitSin*z*(.54+.38*basis.far);
+      point.y+=basis.orbitPitch*z*.62;
+    }
+
+    function lidGeometry(amount, smile, glare, basis) {
+      const curvature=basis?.curve||0;
       const open = arClamp(amount, 0, 1);
       const wide = Math.max(0, amount - 1);
       const s = 10.2 - 5.15 * smile;
@@ -51,7 +63,7 @@
       if(curvature){
         for(const a of new Set([...upper,...lower,...crestLeft,...crestRight])){
           const radius=arClamp(a.x/24,-1.23,1.15);
-          a.x+=curvature*2.42*(radius*radius-.36);
+          projectLidPoint(a,basis);
           a.y+=curvature*(1.68*radius*radius-.71)*(.52+.48*open);
         }
       }
@@ -94,10 +106,12 @@
       // Use the same gaze in both sockets. The far eyelids foreshorten
       // more than the iris, especially when looking toward the nose.
       const near=Math.max(0,yaw*dir);
-      const focus=2.45+.45*far-.85*near;
+      // The cornea sits ahead of the lid chord. Keep the pupils on
+      // one sightline even when the temporal corner is disappearing.
+      const focus=2.45+.45*far-.85*near+2.35*(basis?.orbitSin||0);
       return {
         x:focus+5.45*dir*x*(1-.13*far),y:-.12+3.85*y+phys.hlBounceY*.16,
-        width:(basis?.iris||1)*Math.cos(angle),height:1.035*Math.cos(pitch),
+        width:(basis?.iris||1)*Math.cos(angle),height:(1.035-.075*yaw*yaw)*Math.cos(pitch),
         pupilWidth:1-.046*x*x+.126*far,pupilHeight:1-.037*y*y-.042*far,
         pupilX:.62*x-.36*dir*far,pupilY:.54*y,tilt:-angle*pitch*.63
       };
@@ -415,7 +429,7 @@
         const eye = MANIFEST.eyes[side];
         const opening = isR ? blinkR : blinkL;
         const basis=isR?sockets?.a:sockets?.b;
-        const lid = lidGeometry(opening, smile, state.p.ParamGlare,basis?.curve);
+        const lid = lidGeometry(opening, smile, state.p.ParamGlare,basis);
         g.save();
         g.translate(eye.center[0] + (isR ? offR : offL), eye.center[1] + (isR ? yOffR : yOffL));
         g.rotate(isR ? tiltR : tiltL);
@@ -561,7 +575,11 @@
       const smile = arClamp(form, -1, 1);
       const length = 8.7 + smile * 2.4 + open * 1.55 + spread * 2.05;
       const pursed=p.ParamPleading*(1-arSmoothstep(open/.18));
-      const w = length * (1 - .33 * round) * (1 - Math.abs(nx) * .135) * (1-.159*pursed);
+      const w = length * (1 - .33 * round) * (1 - Math.abs(nx) * .135 - .116*nx*nx) * (1-.159*pursed);
+      // Both corners recede behind the centre of the lips. Use these
+      // same projected arcs for the smile, open mouth and teeth mask.
+      const corner=.19*nx*w;
+      const left=-w-corner,right=w-corner;
       const h = open * (13.9 + 2.6 * round) * (1 - .028*ny*ny + .073*ny);
       const press = p.ParamPuff * (1 - open);
       const center = .35 + .68 * press;
@@ -586,14 +604,14 @@
       // opening, its lower edge and the upper lip independent of any
       // tongue, highlight or tooth shape drawn inside the mask.
       const upper=new Path2D();
-      upper.moveTo(-w,ly);
-      upper.bezierCurveTo(-w*breadth,control+.45*pursed,-w*.36,top-.16*pursed,0,top);
-      upper.bezierCurveTo(w*.36,top-.16*pursed,w*breadth,control+.32*pursed,w,ry);
+      upper.moveTo(left,ly);
+      upper.bezierCurveTo(left*breadth,control+.45*pursed,-w*.36,top-.16*pursed,0,top);
+      upper.bezierCurveTo(w*.36,top-.16*pursed,right*breadth,control+.32*pursed,right,ry);
       // Both lips share the same x parametrisation. The gap tends to zero
       // at the corners and is nonnegative even for a crooked, small smile.
       const outline=path=>{
-        path.bezierCurveTo(w*breadth,control+h*.68,w*.36,bottom,0,bottom);
-        path.bezierCurveTo(-w*.36,bottom,-w*breadth,control+h*.68,-w,ly);
+        path.bezierCurveTo(right*breadth,control+h*.68,w*.36,bottom,0,bottom);
+        path.bezierCurveTo(-w*.36,bottom,left*breadth,control+h*.68,left,ly);
       };
       if(open>.012){
         const cavity=new Path2D(upper);
@@ -644,7 +662,7 @@
         }
         g.restore();
         const lower=new Path2D();
-        lower.moveTo(w,ry);
+        lower.moveTo(right,ry);
         outline(lower);
         g.lineWidth=.46;
         g.strokeStyle='rgba(141,68,78,.65)';
@@ -666,7 +684,7 @@
       // Closed neutral lips have a tiny break in the middle, with darker
       // corners. Keep some width at rest, even when the top teeth disappear.
       const centerAlpha = arClamp(shade * .85 - .34 + open * 2.3 + .33 * Math.abs(smile) + .62*pursed, .045, .96);
-      g.strokeStyle = stops(g.createLinearGradient(-w, 0, w, 0), [
+      g.strokeStyle = stops(g.createLinearGradient(left, 0, right, 0), [
         [0, 'rgba(125,70,72,.80)'], [.13, 'rgba(143,82,83,.79)'],
         [.5, 'rgba(150,91,95,' + centerAlpha + ')'],
         [.87, 'rgba(143,82,83,.79)'], [1, 'rgba(125,70,72,.80)']

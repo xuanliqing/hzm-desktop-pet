@@ -232,9 +232,23 @@
       // around the forehead. Begin below the fork to avoid a scalp seam.
       // Even on a downward glance the centre tip stays on the forward
       // side of the brow. Do not reverse the wrap at negative pitch.
-      const pitchBias=1+.32*r.pitch;
+      // A bow brings the lower edge across the far pupil. The painted
+      // part is off-centre, so the loose and tied sides meet the iris
+      // at different longitudes. The small child lock inherits this arc.
+      const pitchBias=1+.14*r.pitch;
       const wrap=part.wrap ? r.yaw*Math.abs(r.yaw)*part.wrap[r.yaw>0?1:0]
         * arSmoothstep((v-part.wrapStart)/(part.tip[1]-part.wrapStart))*pitchBias*(r.yaw>0?1.58:1.35) : 0;
+      const turn=arSmoothstep((Math.abs(r.yaw)-.24)/.65);
+      const sweepEnd=part.wrap?turn*arSmoothstep((v-83)/95):0;
+      const across=sweepEnd*Math.sign(r.yaw)*(r.yaw<0
+        ?6.2+3.4*Math.max(0,-r.pitch):6.4+10.6*Math.max(0,-r.pitch));
+      // At a fast reversal the eye clears the centre tip before the
+      // hair catches up. Use the same damped input as the hinge so a
+      // stopped pose decays to its calibrated shape. Limit the travel
+      // to the free end and share it with the fine lock alongside it.
+      const lag=part.wrap?-11*weight*Math.tanh(a.drive*state.physGain/204)
+        *Math.min(1,strength)*arSmoothstep(Math.abs(a.drive)/180):0;
+      const outside=arSmoothstep(-r.yaw*part.margin)*weight;
       const close=part.margin<0?Math.max(0,r.yaw):0;
       const veil=arSmoothstep((v-part.hinge)/37)*(1-arSmoothstep((v-130)/74));
       const shell=part.wrap?r.yaw*arSmoothstep((v-part.hinge)/42)*
@@ -243,12 +257,13 @@
       const point=part.wrap?Math.max(0,r.yaw)**2*arSmoothstep((v-158)/32):0;
       const reach=part.wrap&&r.yaw<0?arSmoothstep((v-76)/86)
         *arSmoothstep(-r.yaw)*(.45+11.35*(1-r.yaw*r.yaw)):0;
-      return [px*inherit+wrap-reach+mix(sweep,4.2*Math.tanh(sweep/4.2),short)*gain
+      return [px*inherit+wrap+across+lag-reach+part.margin*outside*4.6
+                +mix(sweep,4.2*Math.tanh(sweep/4.2),short)*gain
                 +close*veil*arSmoothstep((u-57)/40)*11.9
                 +shell*(r.yaw>0?5.11:.27)+1.47*close*edge*arSmoothstep((u-57)/21)
                 +point*(.94-3.07*arSmoothstep((u-143)/15)),
               py*inherit+mix(drop,1.95*Math.tanh(drop/1.95),short)*gain
-                - (part.wrap ? .18*r.yaw*r.yaw*weight:0)
+                - (part.wrap ? .18*r.yaw*r.yaw*weight:0)-sweepEnd*(4.5+4.1*r.pitch)-outside*9
                 +close*veil*arSmoothstep((u-58)/34)*14.38+point*.429];
     }
 
@@ -416,7 +431,7 @@
         const gap=arClamp(4.5+.62*r.dz-1.04*r.pitch+.13*part.depth
           +.94*Math.abs(bend)-1.07*lift+(part.wrap?.6:0),2.25,7.6);
         const shadow=!renderer.bobView&&castsHairShadow(part.key)?
-          fringeProjection(r,.69-1.96*r.yaw-.81*bend,small?gap*.61:gap,small?.062:.106):null;
+          fringeProjection(r,.69-3.15*r.yaw-.81*bend,small?gap*.61:gap,small?.062:.106+.044*r.yaw*r.yaw):null;
         illuminateLock(r,part,rect,hairGrid(part,rect),shadow);
         drawEndLocks(r,part,rect,shadow);
       }
@@ -439,7 +454,10 @@
       const curve=(Math.hypot(u,13)-13);
       const radius=(.077+.105*fore)*curve;
       const foreshorten=.044*u*turn*turn;
-      const latitude=(1-.19*r.pitch)*turn*(pole+band-radius);
+      // Foreshorten the travel of the roots above the highlight.
+      // The separated ends below the brow have the larger radius.
+      const poleArc=9.3*turn*turn*(1-arSmoothstep((y-49)/94));
+      const latitude=(1-.19*r.pitch)*turn*(pole+band-radius-poleArc);
       const weight=taper*rim;
       return [(latitude-foreshorten)*weight,
         (.112*side*(.41+.59*fore)+.026*r.pitch*side)*weight];
@@ -652,13 +670,16 @@
         // Roll the ends together in the local frame, leaving the seam
         // under the temple even as the neck and shoulders turn.
         const outer=arSmoothstep((d-72)/51);
-        const dx=-open*22.5*arSmoothstep((y-204+15*outer)/88)+fan*(6-3*outer);
-        const dy=-open*6.78*arSmoothstep((y-180)/67)+fan*(12+4*outer);
+        const dx=-open*14.5*arSmoothstep((y-204+15*outer)/88)+fan*(1-3*outer);
+        const dy=-open*11*arSmoothstep((y-180)/73)+fan*(7+4*outer);
         const c=r.headScale*Math.cos(r.headRotation),s=r.headScale*Math.sin(r.headRotation);
         p[0]+=dx*c-dy*s;
         p[1]+=dx*s+dy*c;
       }
-      p[2]*=1-.041*open-.076*across;
+      // The rear lining is in the shade of the cheek lock. Keep a
+      // strip of silver at the moving edge of the short outer feather.
+      const lining=arSmoothstep((y-188)/56)*(1-arSmoothstep((d-96)/26));
+      p[2]*=1-(.041+.17*lining)*open-.076*across;
       return drapeLock(r,spec.key,x,y,p);
     }
 
@@ -851,7 +872,7 @@
         // Move along a whole row so the tips keep their painted width.
         if(west&&state.hairStyle==='bob'&&spec.key.startsWith('temple-')){
           const fall=turn*arSmoothstep((y-158)/82);
-          dx-=fall*(4.2+2.5*r.pitch);
+          dx-=fall*(1.8+2.5*r.pitch);
           dy+=fall*12;
         }
         if(outerLock){
@@ -933,6 +954,37 @@
         const hold=(west+east*.76)*seam*shoulder;
         dx-=.55*hold;
         dy-=1.32*hold;
+      }
+      if(state.hairStyle==='bob'&&!outerLock&&spec.key.startsWith('temple-')){
+        // The temple is one curved sheet with the wing and the backing.
+        // Keep a common root at the crown. Below the eye turn the tip
+        // towards the cheek, rolling the far edge over the sideburn.
+        const west=spec.side<0;
+        const turn=arSmoothstep((Math.abs(away)-.24)/.63);
+        const rim=arSmoothstep((row-102)/88);
+        const hook=arSmoothstep((row-195+14*r.pitch)/50);
+        const near=away<0;
+        const inward=near?(west?-3.3*rim+3.4*hook:-6.4*rim+12.6*hook)
+          :(west?.3*rim+6.9*hook:.4*rim+8.3*hook);
+        dx-=spec.side*turn*inward;
+        dy+=turn*hook*(near?(west?7.3:3.7):(west?-.8:9.4));
+        if(near&&west){
+          const tip=turn*arSmoothstep((y-211)/31);
+          dx+=tip*3.6;
+          dy+=tip*7.8;
+        }
+        if(!west){
+          // At the bottom of the silver lock the tangent is almost
+          // horizontal. Roll the last few millimetres back up the cheek.
+          const end=arSmoothstep((y-200)/39);
+          const round=arSmoothstep((x-CX-85)/29)*Math.exp(-(((y-153)/36)**2));
+          dx-=turn*(near?2.7:6.1)*round;
+          const rise=near?arSmoothstep((85-(x-CX))/31):arSmoothstep((82-(x-CX))/26);
+          // The exposed ear and the cheek have different radii.
+          // A bow opens a gap above the bead on the tied side.
+          dx-=turn*end*rise*(near?-1.1:6.3-5.6*Math.max(0,-r.pitch));
+          dy-=turn*end*rise*(near?12:9.6);
+        }
       }
       p[0]+=dx*c-dy*s;p[1]+=dx*s+dy*c;
       p[2]*=1-Math.max(0,away)*t*(arc?.058:.036);

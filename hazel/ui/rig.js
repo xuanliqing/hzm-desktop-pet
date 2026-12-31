@@ -412,7 +412,11 @@
       // Only the silhouette toward the turn rounds out at mouth height.
       // cheekArc vanishes on the opposite side and on a straight gaze.
       const fullness=arSmoothstep((y-212)/32)*(1-arSmoothstep((y-244)/30));
-      const round=2.26*cheekArc*fullness*(1-.4*state.p.ParamPuff)*(1-.14*r.pitch*r.pitch);
+      // The silhouette is tangent to the cheekbone, not a meridian
+      // painted on the face. It turns in below the eye, out over the
+      // cheek, then leaves the surface before the corner of the mouth.
+      const round=cheekArc*fullness*(2.26+5.6*turn)*(1-.4*state.p.ParamPuff)*(1-.14*r.pitch*r.pitch);
+      const temple=turn*cheekArc*(1-arSmoothstep((y-202)/24))*arSmoothstep((y-150)/43);
       const lift=Math.max(0,r.pitch);
       const bow=Math.max(0,-r.pitch);
       const arc=arSmoothstep((y-243)/43);
@@ -425,10 +429,15 @@
       const curve=front*arSmoothstep((y-242)/26)*arSmoothstep(width/36);
       const angle=arSmoothstep((width-31)/26);
       const mandible=r.yaw*turn*angle*(1-front)*3.2*Math.exp(-(((y-244)/16.34)**2));
-      const chinLead=4.5*r.yaw*arc*(1-arSmoothstep(width/60));
+      const chinLead=(4.5-2.4*turn)*r.yaw*arc*(1-arSmoothstep(width/60));
+      // Lengthen the visible underside on the near side. Let the
+      // opposite cheek flow under the mouth before meeting the chin.
+      const taper=turn*arc*(4.1+2.4*front*arSmoothstep(width/38)-1.62*cheekArc);
+      const jawTurn=turn*arSmoothstep((y-226)/41)*arSmoothstep(width/46);
       const underside=r.yaw*turn*Math.tanh(u/16)*arSmoothstep((y-263)/21)*2.19;
-      return [CX+px+hollow+hook+chinLead-1.13*r.yaw*curve+mandible+Math.sign(u)*round,
-        186+py-2.47*lower*turn+mass+below+corner-underside];
+      return [CX+px+hollow+hook+chinLead-1.13*r.yaw*curve+mandible
+          +Math.sign(u)*(round+4.3*temple+jawTurn*(6.2*front-2.45*cheekArc)),
+        186+py-2.47*lower*turn+mass+below+corner-underside+taper];
     }
 
     function earLocal(r,side,x,y) {
@@ -445,7 +454,11 @@
         -side*(side<0?11.7:9.5)*arSmoothstep(near/.34)*(1-arSmoothstep((near-.41)/.57));
       const dy=(y-214)*(1-(side>0?.231:.165)*near-.19*far)+214+(side>0?-3.2:1.58)*near
         -r.sinPitch*(sideDepth*c-side*64*s+.15*(y-214));
-      return [CX+dx,dy,1-.035*near-.13*far];
+      // The unadorned temple conceals most of the helix until the
+      // back of the head clears it on a downward turn.
+      const tuck=side<0?near*near*(1-1.22*Math.max(0,-r.pitch)):0;
+      const reveal=side>0?near*near:0;
+      return [CX+dx+14*tuck+5.6*reveal,dy-4*tuck+2.7*reveal,1-.035*near-.13*far];
     }
 
     function earVertex(r,side,x,y) {
@@ -464,34 +477,35 @@
         const far=Math.max(0,sign*r.yaw),near=Math.max(0,-sign*r.yaw);
         const depth=far*(.20+.80*far);
         const down=Math.max(0,-r.pitch);
-        const scale=state.headMode==='parallax'?1-.13*far:1-(.34+.04*down)*depth+.018*near*near;
-        const height=(1-.052*r.pitch*r.pitch)*(1-.13*depth);
+        const scale=state.headMode==='parallax'?1-.13*far:1-(.393+.074*down)*depth+.047*near*near;
+        const height=(1-.052*r.pitch*r.pitch)*(1-.125*depth+.087*near*near);
         // Monotone travel towards the temple. Over-opening and then
         // reversing the near orbit made the eye slide during a slow pan.
         const orbit=near*near;
-        const position=sign*(7.8*orbit-(3.7+1.8*down)*depth);
-        const tilt=r.yaw*(.012+.075*r.pitch-.052*depth-.023*orbit);
-        const lift=1.05*orbit-depth*(2.1+1.9*r.pitch);
+        const position=sign*(8.65*orbit-(1.23+1.8*down)*depth);
+        const tilt=r.yaw*(.012+.075*r.pitch-.084*depth-.038*orbit);
+        const lift=1.05*orbit-depth*(3.65+1.9*r.pitch);
         // The eyelid rotates around the eyeball. Its inner and outer
         // corners travel different distances. Preserve corneal roundness
         // when the visible opening narrows on the far side.
         return {x:ex-x+position,y:ey-y+lift,bx:bx-x+position*.78+1.4*r.yaw,by:by-166.9+turn*3.5+.7*lift,
-          scale,height,tilt,curve:.83*depth-.33*near,iris:1+.102*depth-.025*orbit,far,yaw:r.yaw,pitch:r.pitch,roll:r.headRotation};
+          scale,height,tilt,curve:.83*depth-.33*near,iris:1+.177*depth-.033*orbit,
+          orbitSin:-sign*s,orbitPitch:r.sinPitch,far,yaw:r.yaw,pitch:r.pitch,roll:r.headRotation};
       };
       const [mx,my]=MANIFEST.mouth_center;
       const [x,y]=projectFace(r,mx,my);
       const [nx,ny]=projectFace(r,384.7,233);
       const [cx,cy]=projectFace(r,384.7,284);
       const a=socket('r'),b=socket('l');
-      const nose=[nx+10.8*s*r.cosPitch,ny-9*r.sinPitch-1.6*turn];
-      return {a,b,mx:x-mx+3.35*s,my:y-my+.41*turn,nose,chin:[cx,cy],
+      const nose=[nx+(10.8+5.9*turn)*s*r.cosPitch,ny-11*r.sinPitch-1.6*turn];
+      return {a,b,mx:x-mx+(3.35+2.1*turn)*s,my:y-my+1.95*turn,nose,chin:[cx,cy],
         brows:[a.bx,b.bx,a.by,b.by,a.scale,b.scale,a.tilt,b.tilt]};
     }
 
     // Shade the moving cheekbone and the underside of the jaw in the
     // same projected space as the face. Keep the cel edge, with a soft
     // band of warm bounce above it. Both renderers clip this to the skin.
-    function drawFacialRelief(g,r) {
+    function drawFacialRelief(g,r,f) {
       const tilt=r.yaw*r.yaw;
       const down=Math.max(0,-r.pitch);
       const contour=jawProjection(r);
@@ -506,6 +520,33 @@
       g.globalAlpha=.21+.35*tilt+.14*down;
       g.fillRect(-176,-146,352,282);
       g.restore();
+      if(tilt>0){
+        // Project the light across the plane from the nose to the
+        // cheek silhouette. The narrow reflected band follows that rim
+        // during a nod. Keep the lit plane on the camera-facing cheek.
+        const side=Math.sign(r.yaw);
+        const [x,y]=f.nose;
+        const edge=projectFace(r,CX+side*69,234)[0];
+        g.save();
+        g.translate(x,y);
+        g.scale(side,1);
+        const width=side*(edge-x);
+        g.fillStyle=stops(g.createLinearGradient(-104,-9,width,1),[
+          [0,'#b7635761'],[.21,'#e69b8e26'],[.41,'#fffdfb8a'],
+          [.68,'#fffafc30'],[.75,'#f1a89900'],[.88,'#e6978c4a'],
+          [.97,'#c87e795e'],[1,'#e7a49b38']]);
+        g.globalAlpha=.91*tilt;
+        g.fillRect(-142,-146,216,235);
+        // Keep the fine painted nose mark. Its soft contact on the
+        // near side separates the tip from the recessed bridge.
+        if(state.layerVisible['nose-bridge']!==false){
+          g.scale(1,1.48);
+          g.fillStyle=stops(g.createRadialGradient(-2,-2,0,-2,-2,7),[
+            [0,'#d7827629'],[.58,'#f0ad9415'],[1,'#f7ae9b00']]);
+          g.fillRect(-10,-10,16,17);
+        }
+        g.restore();
+      }
       for(const side of [-1,1]){
         const near=Math.max(0,-side*r.yaw),far=Math.max(0,side*r.yaw);
         const [x,y]=projectFace(r,CX+side*65,226);
@@ -534,7 +575,8 @@
       renderDetailGroup('jaw-plane',(x,y)=>{
         const [px,py]=projectFace(r,x,y);
         const rim=arSmoothstep((y-240)/40);
-        return r.head(px,py,1,(.12+.024*r.yaw*r.yaw+.292*up-.077*down)*rim);
+        const near=arSmoothstep(-(x-CX)*r.yaw/41);
+        return r.head(px,py,1,(.12+(.18+.24*near)*r.yaw*r.yaw+.38*up-.077*down)*rim);
       },{clip:2});
       renderDetailGroup('jaw-stroke',(x,y)=>{
         const [px,py]=projectFace(r,x,y);
@@ -553,7 +595,7 @@
       if(key==='nose-ridge'){
         dx=u*(.84+.14*turn)-yaw*(1.24+base*4.05);
         dy=v*(.92+.23*turn)+.63*pitch+.44*turn;
-        opacity=.32+.39*turn-.091*Math.max(0,pitch)-.037*yaw;
+        opacity=.32+.21*turn-.091*Math.max(0,pitch)-.037*yaw;
       }else if(key==='nose-under'){
         dx-=1.48*yaw;
         dy=v*(1+.29*pitch)+.7*pitch;
@@ -597,7 +639,7 @@
         renderDetailGroup(key,(x,y)=>nasalPlane(r,f,key,x,y),{clip:2});
       }
       liveSurface('expression',[263,103,244,194],r.head,g=>{
-        if(state.layerVisible.face&&state.layerVisible['face-skin'])drawFacialRelief(g,r);
+        if(state.layerVisible.face&&state.layerVisible['face-skin'])drawFacialRelief(g,r,f);
         drawComplexion(g,mx,my,a.x,b.x,a.y,b.y,f);
         const m = state.micro;
         const openL = arClamp(p.ParamEyeLOpen + m.eyeOpen * arSmoothstep(p.ParamEyeLOpen / .25), 0, 1.2) * blink;
@@ -744,7 +786,7 @@
       prepareFringe();
       crownGuide();
       const shadow=state.layerVisible['front hair']&&state.fringeShadow
-        ?fringeProjection(r,.6-1.94*r.yaw,2.75+.46*r.dz-1.25*r.pitch,.075):null;
+        ?fringeProjection(r,.6-3.2*r.yaw,2.75+.46*r.dz-1.25*r.pitch,.075+.049*r.yaw*r.yaw):null;
       return {shadow};
     }
 
@@ -1063,7 +1105,11 @@
       const bound=u<0?1:.34;
       const offsetX=x+dx+Math.sign(u)*(span-inset-arc*bound*7.3)+top+pull+7.35*returnWest+rollOut;
       const [outward,vertical]=domeOffset(r,u,y,offsetX);
-      const px=offsetX+outward;
+      // Keep a round rear silhouette on the exposed side. Above the
+      // ear the crown curves in, then opens again at the lower bob.
+      const shoulderRoll=opened*contour*((u<0?7.1:1.4)*curve
+        +7.2*Math.exp(-(((y-177)/42)**2))-3.8*arSmoothstep((y-201)/48));
+      const px=offsetX+outward-Math.sign(u)*shoulderRoll;
       // Carry the shaded lining behind the exposed cheek as the bob
       // turns. Fade to zero before the ear and the separate free ends.
       const liningDrop=shell?free*(1-arSmoothstep((Math.abs(u)-53)/42))
