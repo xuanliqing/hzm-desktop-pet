@@ -60,7 +60,10 @@
     function stepRollLocks(dt,vz){
       const impulse=vz-phys.rollInput;
       phys.rollInput+=-Math.expm1(-18*dt)*impulse;
-      const drive=-.29*(vz+1.25*impulse)*state.physGain;
+      // A quick reversal should move the ends, not sweep the whole
+      // fringe across the opposite eye. Bound the impulse before it
+      // enters the spring so it can release as soon as the head stops.
+      const drive=-14*Math.tanh((vz+.85*impulse)/86)*state.physGain;
       phys.rollBendV+=((drive-phys.rollBend)*324-24.48*phys.rollBendV)*dt;
       phys.rollBend+=phys.rollBendV*dt;
       phys.rollFreeV+=((phys.rollBend-phys.rollFree)*441-26.25*phys.rollFreeV)*dt;
@@ -227,11 +230,11 @@
       const inherit=1-.23*weight;
       // The centre lock curves across the far eye as its free edge comes
       // around the forehead. Begin below the fork to avoid a scalp seam.
-      // Keep the far pupil visible while looking down. On an upward
-      // glance the fringe needs a little extra travel to stay in front.
-      const pitchBias=1+.54*r.pitch-Math.max(0,-r.pitch)*(.69-.17*r.yaw);
+      // Even on a downward glance the centre tip stays on the forward
+      // side of the brow. Do not reverse the wrap at negative pitch.
+      const pitchBias=1+.32*r.pitch;
       const wrap=part.wrap ? r.yaw*Math.abs(r.yaw)*part.wrap[r.yaw>0?1:0]
-        * arSmoothstep((v-part.wrapStart)/(part.tip[1]-part.wrapStart))*pitchBias*(r.yaw>0?.91:.93) : 0;
+        * arSmoothstep((v-part.wrapStart)/(part.tip[1]-part.wrapStart))*pitchBias*(r.yaw>0?1.58:1.35) : 0;
       const close=part.margin<0?Math.max(0,r.yaw):0;
       const veil=arSmoothstep((v-part.hinge)/37)*(1-arSmoothstep((v-130)/74));
       const shell=part.wrap?r.yaw*arSmoothstep((v-part.hinge)/42)*
@@ -639,15 +642,18 @@
       // bevel just underneath the ink without changing the free tips.
       const overlap=open*2.18*arSmoothstep((y-159)/21)*(1-arSmoothstep((y-188)/29));
       const radius=d+overlap-seat*(1.6+.134*(d-115)+3.56*arSmoothstep((y-173)/92));
+      // The loose side of the short cut hangs outside the cheek. Keep
+      // the three painted edges together as the jaw turns behind them.
+      const fan=state.hairStyle==='bob'?across*arSmoothstep((y-191)/79):0;
       const row=y-seat*.325*(y-176);
       const p=crownPoint(r,capTuning.get('temple-west'),CX-radius,row);
-      if(open>0){
+      if(open>0||fan>0){
         // The outer feather releases earlier than the inner point.
         // Roll the ends together in the local frame, leaving the seam
         // under the temple even as the neck and shoulders turn.
         const outer=arSmoothstep((d-72)/51);
-        const dx=-open*22.5*arSmoothstep((y-204+15*outer)/88);
-        const dy=-open*6.78*arSmoothstep((y-180)/67);
+        const dx=-open*22.5*arSmoothstep((y-204+15*outer)/88)+fan*(6-3*outer);
+        const dy=-open*6.78*arSmoothstep((y-180)/67)+fan*(12+4*outer);
         const c=r.headScale*Math.cos(r.headRotation),s=r.headScale*Math.sin(r.headRotation);
         p[0]+=dx*c-dy*s;
         p[1]+=dx*s+dy*c;
@@ -841,6 +847,13 @@
         }
         dx+=spec.side*turn*travel;
         dy+=turn*((west?6.97:-5.43)*lower-(west?8.6:6.1)*pole);
+        // Carry the front silver hook and its rear lining together.
+        // Move along a whole row so the tips keep their painted width.
+        if(west&&state.hairStyle==='bob'&&spec.key.startsWith('temple-')){
+          const fall=turn*arSmoothstep((y-158)/82);
+          dx-=fall*(4.2+2.5*r.pitch);
+          dy+=fall*12;
+        }
         if(outerLock){
           // Carry the intact grey locks behind the skull. The lower
           // lengths follow their roots later, then disappear under the

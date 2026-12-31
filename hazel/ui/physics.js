@@ -32,7 +32,10 @@
       state.trackingY=mix(state.trackingY,y*.61,-Math.expm1(-28*dt));
       p.ParamAngleX=followAngle(speed,'yaw',p.ParamAngleX,x*state.turnLimit,11.4,dt);
       p.ParamAngleY=followAngle(speed,'pitch',p.ParamAngleY,y*24,11.9,dt);
-      p.ParamAngleZ=followAngle(speed,'roll',p.ParamAngleZ,-x*3.2,8.4,dt);
+      // Lean into a low diagonal glance, then let the neck settle
+      // after the eyes and yaw. A level glance needs very little bank.
+      const bank=x*(2.4-8.5*y);
+      p.ParamAngleZ=followAngle(speed,'roll',p.ParamAngleZ,bank,7.6,dt);
       p.ParamBodyAngleX=followAngle(speed,'shoulder',p.ParamBodyAngleX,x*7.3,7.6,dt);
     }
 
@@ -181,7 +184,7 @@
       // routine. A glance alone produces a small, short-lived response.
       // At rest the drive vanishes even when looking to one side. Never
       // apply this extra input to a recorded motion or a locked pose.
-      const lateral=pursuit*state.trackingHair*92*Math.tanh((.57*vx+1.32*phys.gazeVx)/92);
+      const lateral=pursuit*state.trackingHair*64*Math.tanh((.36*vx+.85*phys.gazeVx)/64);
       stepFringe(dt,ax,ay,az,vx,vy,vz,lateral);
       // 1. Ponytail 3-stage S-wave strand physics (root -> mid -> tip + vertical nod bounce)
       const targetRoot = (-az * 0.58 - ax * 0.12) * gain;

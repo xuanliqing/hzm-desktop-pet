@@ -1,7 +1,7 @@
     // Keep both eyes independent. A regular blink and a smiling wink share
     // the same continuous lid curves, but close at different heights.
     const FACE = {
-      neutral:   { label: '常规风纪', eyes: [1, 1], mouth: [0, .13] },
+      neutral:   { label: '常规风纪', eyes: [.95, .95], mouth: [0, .18] },
       softsmile: { label: '温柔浅笑', eyes: [.84, .84], smile: .38, brow: [.06, .08, .10],
                    mouth: [0, .64], cheek: .22, roll: -1.8 },
       smile:     { label: '笑眼弯月', eyes: [0, 0], smile: 1, brow: [.12, .12, .05],

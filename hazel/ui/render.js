@@ -90,10 +90,24 @@
       const minimum=state.hairStyle==='twin'?394:349;
       const width=Math.max(minimum,349+109*arClamp((h-467)/273,0,1),right-left+23);
       const headroom=(state.hat||state.catEars)?Math.max(0,slope-top)*(.94-.94*stage):0;
-      const sceneHeight=Math.max(h+headroom,width/availableWidth);
+      // On a close lens a forward lean can put a rolled chin below
+      // the crop. Allow room for the fully open mouth on every frame
+      // so speech never pumps the zoom. Use spare sky before zooming out.
+      let sceneHeight=Math.max(h+headroom,width/availableWidth);
+      let frameTop=top;
+      if(follow>0){
+        const open={...r,jaw:1};
+        let bottom=-Infinity;
+        for(let i=16;i<=64;i+=4){
+          const [,y]=r.head(...projectFace(open,...jawLine[i]));
+          bottom=Math.max(bottom,y+15);
+        }
+        frameTop=Math.min(crown-11,Math.max(top,bottom-sceneHeight));
+        sceneHeight=Math.max(sceneHeight,bottom-frameTop);
+      }
       const half=sceneHeight*availableWidth*.5;
       const centre=arClamp(target,right+10-half,left-10+half);
-      const floor=Math.min(top,hem-4-sceneHeight);
+      const floor=Math.min(frameTop,hem-4-sceneHeight);
       const scale=canvas.height/sceneHeight;
       return {scale,x:canvas.width*.5-centre*scale,y:-floor*scale,centre,top:floor,
               crown,left,right,hem,height:sceneHeight};

@@ -94,10 +94,10 @@
       // Use the same gaze in both sockets. The far eyelids foreshorten
       // more than the iris, especially when looking toward the nose.
       const near=Math.max(0,yaw*dir);
-      const focus=2.85+.86*far-1.11*near;
+      const focus=2.45+.45*far-.85*near;
       return {
         x:focus+5.45*dir*x*(1-.13*far),y:-.12+3.85*y+phys.hlBounceY*.16,
-        width:(basis?.iris||1)*Math.cos(angle),height:Math.cos(pitch),
+        width:(basis?.iris||1)*Math.cos(angle),height:1.035*Math.cos(pitch),
         pupilWidth:1-.046*x*x+.126*far,pupilHeight:1-.037*y*y-.042*far,
         pupilX:.62*x-.36*dir*far,pupilY:.54*y,tilt:-angle*pitch*.63
       };
@@ -214,7 +214,7 @@
       }
       if(iris){
         g.fillStyle = stops(g.createLinearGradient(0, -r, 0, r), [
-          [.32, 'rgba(164,170,176,0)'], [.68, 'rgba(220,222,216,.12)'], [1, 'rgba(232,229,219,.36)']
+          [.32, 'rgba(164,170,176,0)'], [.68, 'rgba(209,218,221,.08)'], [1, 'rgba(228,234,233,.26)']
         ]);
         g.fillRect(-r, -r, 2*r, 2*r);
         if(pleading>.001){
@@ -481,8 +481,8 @@
         const height = arClamp(isR ? p.ParamBrowRY + m.browR : p.ParamBrowLY + m.browL, -1, 1);
         const y = 166.9 + (isR ? yR : yL) - height * 8.35+4.4*(1-arClamp(isR?p.ParamEyeROpen:p.ParamEyeLOpen,0,1));
         const tilt = arClamp(p.ParamBrowForm + m.browForm, -1, 1);
-        const tail = 3.3 + tilt * 4.5;
-        const inner = .6 - tilt * 8.8;
+        const tail = 4.5 + tilt * 4.5;
+        const inner = 1.45 - tilt * 8.8;
         g.save();
         g.translate(x, y);
         g.rotate(isR ? tiltR : tiltL);
@@ -505,42 +505,41 @@
       if (!state.layerVisible.face) return;
       const p = state.p;
       const blush = arClamp(p.ParamCheek + (state.micro?.cheek || 0), 0, 1);
-      if (blush < .001 && p.ParamShade < .001 && p.ParamPuff < .001) return;
       g.save();
       g.beginPath();
       g.ellipse(384.8 + mouthX * .7, 189 + mouthY, 89, 85, 0, 0, Math.PI * 2);
       g.clip();
-      // The base layer already has a permanent pale blush. Build a translucent
-      // wash on top. Fine vertical hatching follows the cheeks, not the hair.
-      if (blush > .001) {
-        const tone = arClamp(blush, 0, 1);
-        for (const dir of [-1, 1]) {
-          if(state.layerVisible[dir<0?'blush-west':'blush-east']===false)continue;
-          const x = 384.8 + dir * 49 + (dir < 0 ? eyeR : eyeL);
-          const y = 229.5 + (dir < 0 ? eyeYR : eyeYL) - 2 * p.ParamPuff + 3.1*p.ParamPleading;
-          g.save();
-          g.translate(x, y);
-          g.rotate(-dir * .12);
-          const basis=dir<0?sockets?.a:sockets?.b;
-          g.scale(basis?.scale||1, .59*(basis?.height||1));
-          g.globalAlpha = tone;
-          g.fillStyle = stops(g.createRadialGradient(0, 0, 0, 0, 0, 39), [
-            [0, 'rgba(242,102,124,.30)'], [.45, 'rgba(247,129,145,.24)'], [1, 'rgba(250,158,154,0)']
-          ]);
-          g.fillRect(-40, -40, 80, 80);
-          g.scale(1, 1 / .59);
-          const pleading=p.ParamPleading;
-          g.strokeStyle='rgba(204,107,115,'+(.115+.26*pleading)+')';
-          g.lineWidth = .61;
-          g.beginPath();
-          for (let j = -4; j <= 4; j++) {
-            const l = (3.1 + 5.1 * tone + 5 * pleading) * Math.sqrt(1 - .047 * j * j);
-            g.moveTo(j * 3.25 + .24, -l);
-            g.lineTo(j * 3.25 - .24, l);
-          }
-          g.stroke();
-          g.restore();
+      // A quiet tint follows each cheek even at rest. Leave the stronger
+      // pigment and fine hatching under independent expression control.
+      const tone = .31+.69*blush;
+      for (const dir of [-1, 1]) {
+        if(state.layerVisible[dir<0?'blush-west':'blush-east']===false)continue;
+        const x = 384.8 + dir * 48 + (dir < 0 ? eyeR : eyeL);
+        const y = 227 + (dir < 0 ? eyeYR : eyeYL) - 2 * p.ParamPuff + 3.1*p.ParamPleading;
+        g.save();
+        g.translate(x, y);
+        g.rotate(-dir * .12);
+        const basis=dir<0?sockets?.a:sockets?.b;
+        g.scale(basis?.scale||1, .59*(basis?.height||1));
+        g.globalAlpha = tone;
+        g.fillStyle = stops(g.createRadialGradient(0, 0, 0, 0, 0, 39), [
+          [0, 'rgba(242,102,124,.30)'], [.45, 'rgba(247,129,145,.24)'], [1, 'rgba(250,158,154,0)']
+        ]);
+        g.fillRect(-40, -40, 80, 80);
+        if(blush<.001){g.restore();continue;}
+        g.globalAlpha=blush;
+        g.scale(1, 1 / .59);
+        const pleading=p.ParamPleading;
+        g.strokeStyle='rgba(204,107,115,'+(.115+.26*pleading)+')';
+        g.lineWidth = .61;
+        g.beginPath();
+        for (let j = -4; j <= 4; j++) {
+          const l = (3.1 + 5.1 * tone + 5 * pleading) * Math.sqrt(1 - .047 * j * j);
+          g.moveTo(j * 3.25 + .24, -l);
+          g.lineTo(j * 3.25 - .24, l);
         }
+        g.stroke();
+        g.restore();
       }
       if (p.ParamShade > .001) {
         const y = 215 + (eyeYR + eyeYL) / 2;
@@ -578,7 +577,7 @@
       const [mx, my] = MANIFEST.mouth_center;
       g.save();
       g.translate(mx, my + tremble - .19 - .85*pursed);
-      g.rotate(nx*(ny*.03-.18));
+      g.rotate(nx*(ny*.05-.085));
       g.scale(1-.043*nx*nx,1);
       g.lineJoin = 'round';
       g.lineCap = 'round';

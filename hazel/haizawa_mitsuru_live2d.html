@@ -2219,7 +2219,7 @@ function createStudioHistory({shared, restore, warn}) {
     // Keep both eyes independent. A regular blink and a smiling wink share
     // the same continuous lid curves, but close at different heights.
     const FACE = {
-      neutral:   { label: '常规风纪', eyes: [1, 1], mouth: [0, .13] },
+      neutral:   { label: '常规风纪', eyes: [.95, .95], mouth: [0, .18] },
       softsmile: { label: '温柔浅笑', eyes: [.84, .84], smile: .38, brow: [.06, .08, .10],
                    mouth: [0, .64], cheek: .22, roll: -1.8 },
       smile:     { label: '笑眼弯月', eyes: [0, 0], smile: 1, brow: [.12, .12, .05],
@@ -2404,7 +2404,10 @@ function createStudioHistory({shared, restore, warn}) {
       state.trackingY=mix(state.trackingY,y*.61,-Math.expm1(-28*dt));
       p.ParamAngleX=followAngle(speed,'yaw',p.ParamAngleX,x*state.turnLimit,11.4,dt);
       p.ParamAngleY=followAngle(speed,'pitch',p.ParamAngleY,y*24,11.9,dt);
-      p.ParamAngleZ=followAngle(speed,'roll',p.ParamAngleZ,-x*3.2,8.4,dt);
+      // Lean into a low diagonal glance, then let the neck settle
+      // after the eyes and yaw. A level glance needs very little bank.
+      const bank=x*(2.4-8.5*y);
+      p.ParamAngleZ=followAngle(speed,'roll',p.ParamAngleZ,bank,7.6,dt);
       p.ParamBodyAngleX=followAngle(speed,'shoulder',p.ParamBodyAngleX,x*7.3,7.6,dt);
     }
 
@@ -2553,7 +2556,7 @@ function createStudioHistory({shared, restore, warn}) {
       // routine. A glance alone produces a small, short-lived response.
       // At rest the drive vanishes even when looking to one side. Never
       // apply this extra input to a recorded motion or a locked pose.
-      const lateral=pursuit*state.trackingHair*92*Math.tanh((.57*vx+1.32*phys.gazeVx)/92);
+      const lateral=pursuit*state.trackingHair*64*Math.tanh((.36*vx+.85*phys.gazeVx)/64);
       stepFringe(dt,ax,ay,az,vx,vy,vz,lateral);
       // 1. Ponytail 3-stage S-wave strand physics (root -> mid -> tip + vertical nod bounce)
       const targetRoot = (-az * 0.58 - ax * 0.12) * gain;
@@ -2748,7 +2751,9 @@ function createStudioHistory({shared, restore, warn}) {
         armScale: 1.0 - dz * 0.04,
         armRotDeg: dz * 2.8,
         headLeanX: dz * -3.8,
-        headLeanScale: dz >= 0 ? (1.0 + dz * 0.105) : (1.0 + dz * 0.075),
+        // Little change on a breathing cycle. A deliberate lean brings
+        // the face towards the lens faster than the collar and shoulders.
+        headLeanScale: dz >= 0 ? 1 + dz*(.105+.095*dz) : 1 + dz*.075,
         leanPitchDeg: dz >= 0 ? (-dz * 9.5) : (-dz * 6.0),
         leanRollDeg: dz >= 0 ? (dz * 2.8) : (dz * 1.4),
         leanGazeY: dz >= 0 ? (dz * 0.26) : (dz * 0.14),
@@ -2857,10 +2862,10 @@ function createStudioHistory({shared, restore, warn}) {
       // Use the same gaze in both sockets. The far eyelids foreshorten
       // more than the iris, especially when looking toward the nose.
       const near=Math.max(0,yaw*dir);
-      const focus=2.85+.86*far-1.11*near;
+      const focus=2.45+.45*far-.85*near;
       return {
         x:focus+5.45*dir*x*(1-.13*far),y:-.12+3.85*y+phys.hlBounceY*.16,
-        width:(basis?.iris||1)*Math.cos(angle),height:Math.cos(pitch),
+        width:(basis?.iris||1)*Math.cos(angle),height:1.035*Math.cos(pitch),
         pupilWidth:1-.046*x*x+.126*far,pupilHeight:1-.037*y*y-.042*far,
         pupilX:.62*x-.36*dir*far,pupilY:.54*y,tilt:-angle*pitch*.63
       };
@@ -2977,7 +2982,7 @@ function createStudioHistory({shared, restore, warn}) {
       }
       if(iris){
         g.fillStyle = stops(g.createLinearGradient(0, -r, 0, r), [
-          [.32, 'rgba(164,170,176,0)'], [.68, 'rgba(220,222,216,.12)'], [1, 'rgba(232,229,219,.36)']
+          [.32, 'rgba(164,170,176,0)'], [.68, 'rgba(209,218,221,.08)'], [1, 'rgba(228,234,233,.26)']
         ]);
         g.fillRect(-r, -r, 2*r, 2*r);
         if(pleading>.001){
@@ -3244,8 +3249,8 @@ function createStudioHistory({shared, restore, warn}) {
         const height = arClamp(isR ? p.ParamBrowRY + m.browR : p.ParamBrowLY + m.browL, -1, 1);
         const y = 166.9 + (isR ? yR : yL) - height * 8.35+4.4*(1-arClamp(isR?p.ParamEyeROpen:p.ParamEyeLOpen,0,1));
         const tilt = arClamp(p.ParamBrowForm + m.browForm, -1, 1);
-        const tail = 3.3 + tilt * 4.5;
-        const inner = .6 - tilt * 8.8;
+        const tail = 4.5 + tilt * 4.5;
+        const inner = 1.45 - tilt * 8.8;
         g.save();
         g.translate(x, y);
         g.rotate(isR ? tiltR : tiltL);
@@ -3268,42 +3273,41 @@ function createStudioHistory({shared, restore, warn}) {
       if (!state.layerVisible.face) return;
       const p = state.p;
       const blush = arClamp(p.ParamCheek + (state.micro?.cheek || 0), 0, 1);
-      if (blush < .001 && p.ParamShade < .001 && p.ParamPuff < .001) return;
       g.save();
       g.beginPath();
       g.ellipse(384.8 + mouthX * .7, 189 + mouthY, 89, 85, 0, 0, Math.PI * 2);
       g.clip();
-      // The base layer already has a permanent pale blush. Build a translucent
-      // wash on top. Fine vertical hatching follows the cheeks, not the hair.
-      if (blush > .001) {
-        const tone = arClamp(blush, 0, 1);
-        for (const dir of [-1, 1]) {
-          if(state.layerVisible[dir<0?'blush-west':'blush-east']===false)continue;
-          const x = 384.8 + dir * 49 + (dir < 0 ? eyeR : eyeL);
-          const y = 229.5 + (dir < 0 ? eyeYR : eyeYL) - 2 * p.ParamPuff + 3.1*p.ParamPleading;
-          g.save();
-          g.translate(x, y);
-          g.rotate(-dir * .12);
-          const basis=dir<0?sockets?.a:sockets?.b;
-          g.scale(basis?.scale||1, .59*(basis?.height||1));
-          g.globalAlpha = tone;
-          g.fillStyle = stops(g.createRadialGradient(0, 0, 0, 0, 0, 39), [
-            [0, 'rgba(242,102,124,.30)'], [.45, 'rgba(247,129,145,.24)'], [1, 'rgba(250,158,154,0)']
-          ]);
-          g.fillRect(-40, -40, 80, 80);
-          g.scale(1, 1 / .59);
-          const pleading=p.ParamPleading;
-          g.strokeStyle='rgba(204,107,115,'+(.115+.26*pleading)+')';
-          g.lineWidth = .61;
-          g.beginPath();
-          for (let j = -4; j <= 4; j++) {
-            const l = (3.1 + 5.1 * tone + 5 * pleading) * Math.sqrt(1 - .047 * j * j);
-            g.moveTo(j * 3.25 + .24, -l);
-            g.lineTo(j * 3.25 - .24, l);
-          }
-          g.stroke();
-          g.restore();
+      // A quiet tint follows each cheek even at rest. Leave the stronger
+      // pigment and fine hatching under independent expression control.
+      const tone = .31+.69*blush;
+      for (const dir of [-1, 1]) {
+        if(state.layerVisible[dir<0?'blush-west':'blush-east']===false)continue;
+        const x = 384.8 + dir * 48 + (dir < 0 ? eyeR : eyeL);
+        const y = 227 + (dir < 0 ? eyeYR : eyeYL) - 2 * p.ParamPuff + 3.1*p.ParamPleading;
+        g.save();
+        g.translate(x, y);
+        g.rotate(-dir * .12);
+        const basis=dir<0?sockets?.a:sockets?.b;
+        g.scale(basis?.scale||1, .59*(basis?.height||1));
+        g.globalAlpha = tone;
+        g.fillStyle = stops(g.createRadialGradient(0, 0, 0, 0, 0, 39), [
+          [0, 'rgba(242,102,124,.30)'], [.45, 'rgba(247,129,145,.24)'], [1, 'rgba(250,158,154,0)']
+        ]);
+        g.fillRect(-40, -40, 80, 80);
+        if(blush<.001){g.restore();continue;}
+        g.globalAlpha=blush;
+        g.scale(1, 1 / .59);
+        const pleading=p.ParamPleading;
+        g.strokeStyle='rgba(204,107,115,'+(.115+.26*pleading)+')';
+        g.lineWidth = .61;
+        g.beginPath();
+        for (let j = -4; j <= 4; j++) {
+          const l = (3.1 + 5.1 * tone + 5 * pleading) * Math.sqrt(1 - .047 * j * j);
+          g.moveTo(j * 3.25 + .24, -l);
+          g.lineTo(j * 3.25 - .24, l);
         }
+        g.stroke();
+        g.restore();
       }
       if (p.ParamShade > .001) {
         const y = 215 + (eyeYR + eyeYL) / 2;
@@ -3341,7 +3345,7 @@ function createStudioHistory({shared, restore, warn}) {
       const [mx, my] = MANIFEST.mouth_center;
       g.save();
       g.translate(mx, my + tremble - .19 - .85*pursed);
-      g.rotate(nx*(ny*.03-.18));
+      g.rotate(nx*(ny*.05-.085));
       g.scale(1-.043*nx*nx,1);
       g.lineJoin = 'round';
       g.lineCap = 'round';
@@ -4031,7 +4035,14 @@ function createStudioHistory({shared, restore, warn}) {
         buf.setTransform(n*scale,0,0,n*scale,n*(x-left),n*(y-top));
         this.software(mesh,img,options,buf,n*scale);
         const resolve=g=>{
-          g.save();g.resetTransform();
+          g.save();
+          // The rear lock is shaded on a cropped canvas. Its transform
+          // includes the crop origin. Strip the model scale, retaining
+          // that offset so the final blit doesn't translate it twice.
+          if(g===this.hairShade){
+            const {e,f}=g.getTransform();
+            g.setTransform(1,0,0,1,Math.round(e-x),Math.round(f-y));
+          }else g.resetTransform();
           g.imageSmoothingEnabled=true;
           g.imageSmoothingQuality='low';
           g.drawImage(sheet,0,0,w*n,h*n,left,top,w,h);
@@ -4181,10 +4192,14 @@ function createStudioHistory({shared, restore, warn}) {
       const rollRad = torsoRoll * RAD;
       // The ball of the skull pivots above the neck. A sideways nod
       // rotates the crown about the atlas, leaving the collar on the torso.
-      const atlas=9.65*yaw+(17.5-6.24*yaw*yaw)*Math.sin(az*RAD);
+      // The chin already moves vertically as its forward offset rolls
+      // about the atlas. Compensate only that component, with its sign,
+      // so turning into a tilt doesn't push the jaw into the collar.
+      const bank=Math.sin(az*RAD);
+      const atlas=8.6*yaw+(15.5-4.2*yaw*yaw)*bank;
       const neckX = atlas+hip + lean.headLeanX + 11.2 * chest + 7.8 * waist
                   + (622 - 314) * Math.sin(rollRad) + throat;
-      const neckY = dip + 15.81*arSmoothstep(Math.abs(az)/20)*yaw*yaw + lean.collarDrop - shoulderLift * 3.8 + breath * 1.65
+      const neckY = dip + 23*bank*bank - 19*bank*yaw + lean.collarDrop - shoulderLift * 3.8 + breath * 1.65
                   + 2.4 * Math.abs(clavicle) - p.ParamBodyAngleY * .72;
       const headX = CX + neckX;
       const headY = PIVOT_Y + neckY;
@@ -4499,7 +4514,7 @@ function createStudioHistory({shared, restore, warn}) {
       const {c,s,turn}=r.skull??=skullAxes(r);
       // Ellipsoid sections shrink at the brow and jaw. Continue the
       // tangent past the visible meridian to avoid turning the hidden
-      // part of the facial mesh inside out. At rest UVs are unchanged.
+      // part of the facial mesh inside out.
       const latitude=(y-198)/(y<198?156:119);
       const section=Math.sqrt(1-.655*latitude*latitude);
       const radius=82.75*section;
@@ -4513,7 +4528,11 @@ function createStudioHistory({shared, restore, warn}) {
       // molar than at the chin, retaining an uninterrupted underside.
       const hinge=arSmoothstep((width-36)/53)*front;
       const cheekArc=arSmoothstep((width-29)/48)*Math.max(0,r.yaw*Math.sign(u));
-      const cheek=u+Math.sign(u)*(puff+12.63*hinge-3.5*cheekArc)
+      // Keep some cheek volume below the short locks. Apply this in
+      // rest space so the jaw ink, skin, clip and throat cast all agree.
+      const malar=arSmoothstep((y-207)/44)*(1-arSmoothstep((y-252)/34));
+      const cushion=malar*Math.tanh(u/32)*(4.6+1.5*front-2.4*cheekArc);
+      const cheek=u+cushion+Math.sign(u)*(puff+11*hinge-3.5*cheekArc)
         -r.yaw*pad*Math.tanh(width/34)*(1.93+6.23*front);
       const jaw=arSmoothstep((y-237)/47);
       const drop=(2.54-.31*r.pitch)*(r.jaw??state.jaw??0)*jaw*jaw*(1-arSmoothstep(width/69));
@@ -4529,7 +4548,7 @@ function createStudioHistory({shared, restore, warn}) {
       const lift=Math.max(0,r.pitch);
       const bow=Math.max(0,-r.pitch);
       const arc=arSmoothstep((y-243)/43);
-      const below=arc*(6.1*lift-6.6*bow);
+      const below=arc*(5.2*lift-7.2*bow-1.5);
       const hook=r.yaw*turn*pad*(.93*bow-1.1*lift)*arSmoothstep(width/55);
       const corner=turn*arSmoothstep(width/55)*pad*(lift*(1.25*front-.54*cheekArc)
         +bow*(.57*front+1.29*cheekArc));
@@ -4537,9 +4556,10 @@ function createStudioHistory({shared, restore, warn}) {
       const mass=arch*(2.97*front+1.36*cheekArc);
       const curve=front*arSmoothstep((y-242)/26)*arSmoothstep(width/36);
       const angle=arSmoothstep((width-31)/26);
-      const mandible=r.yaw*turn*angle*(1-front)*5.42*Math.exp(-(((y-244)/16.34)**2));
+      const mandible=r.yaw*turn*angle*(1-front)*3.2*Math.exp(-(((y-244)/16.34)**2));
+      const chinLead=4.5*r.yaw*arc*(1-arSmoothstep(width/60));
       const underside=r.yaw*turn*Math.tanh(u/16)*arSmoothstep((y-263)/21)*2.19;
-      return [CX+px+hollow+hook+.88*turn*r.yaw*lower-1.13*r.yaw*curve+mandible+Math.sign(u)*round,
+      return [CX+px+hollow+hook+chinLead-1.13*r.yaw*curve+mandible+Math.sign(u)*round,
         186+py-2.47*lower*turn+mass+below+corner-underside];
     }
 
@@ -4553,7 +4573,7 @@ function createStudioHistory({shared, restore, warn}) {
       // The concha faces the camera as the ear clears the fringe. The
       // opposite helix passes underneath the cheek without a crossfade.
       const dx=side*78.8*c+(sideDepth+4*near)*s+(x-center)*k
-        -side*17.3*arSmoothstep(far/.77) - (side>0?8.02:-2.12)*arSmoothstep(near)
+        -side*17.3*arSmoothstep(far/.77) - (side>0?8.02:9.8)*arSmoothstep(near)
         -side*(side<0?11.7:9.5)*arSmoothstep(near/.34)*(1-arSmoothstep((near-.41)/.57));
       const dy=(y-214)*(1-(side>0?.231:.165)*near-.19*far)+214+(side>0?-3.2:1.58)*near
         -r.sinPitch*(sideDepth*c-side*64*s+.15*(y-214));
@@ -4566,54 +4586,37 @@ function createStudioHistory({shared, restore, warn}) {
 
     function faceAnchors(r) {
       const {s,turn}=r.skull??=skullAxes(r);
-      // Between profile and front view the orbit on the visible half
-      // opens outwards along the cheekbone. The two canthi follow
-      // different tangents. Keep the terminal three-quarter pose tied
-      // to the closed-eye roll study, and pitch in skull space first.
-      const arc=turn*(1-turn);
-      const opening=arSmoothstep(turn)*(1-turn*turn);
+      // Work in skull space. The roll is applied once, by r.head, to
+      // both eyelids, the brow and the corresponding spectacle lens.
       const socket=side=>{
         const [x,y]=MANIFEST.eyes[side].center;
         const [ex,ey]=projectFace(r,x,y);
         const [bx,by]=projectFace(r,x,166.9);
         const sign=side==='l'?1:-1;
         const far=Math.max(0,sign*r.yaw),near=Math.max(0,-sign*r.yaw);
-        const depth=far*(.26+.74*far);
-        const scale=state.headMode==='parallax'?1-.13*far:1-.299*depth+.026*near*near-.023*depth*Math.max(0,-r.pitch);
-        const height=(1-.048*r.pitch*r.pitch)*(1-.099*depth);
-        const orbit=(near?1:0)*opening;
-        const farOrbit=(far?1:0)*opening;
-        // At the outside of the orbit both lids arc upwards. A rolled
-        // head already supplies part of the observed difference. Dampen
-        // the correction there and for compound pitch, preserving the
-        // measured closed-eye pose. Never move one eye on a wink.
-        const rim=arSmoothstep((Math.abs(r.yaw)-.46)/.54);
-        const rollIn=1-.919*arSmoothstep(Math.abs(r.headRotation)/(.29));
-        const latitude=rim*rollIn*(1-.49*r.pitch*r.pitch);
-        const rise=latitude*(5.1*far*far-1.19*near*near);
-        const tilt=r.yaw*(.015+.014*depth+.067*r.pitch-.047*orbit+.077*farOrbit)
-          -r.yaw*latitude*(.093*far+.041*near);
+        const depth=far*(.20+.80*far);
         const down=Math.max(0,-r.pitch);
-        const corner=down*depth*(1.63+.47*far);
-        // Let the far iris clear the centre lock at the end of the turn.
-        const reveal=arSmoothstep((far-.77)/.23)*rollIn*(1-.6*r.pitch*r.pitch);
-        const position=sign*(10.92*orbit+2.53*farOrbit+(sign<0?1.77:1.14)*reveal
-          -1.12*turn-3.52*near*near-3.71*depth-corner);
-        const lift=.81*depth-.25*turn-.85*corner+.46*depth*Math.max(0,r.pitch)
-          +2.45*orbit+.22*farOrbit-rise;
+        const scale=state.headMode==='parallax'?1-.13*far:1-(.34+.04*down)*depth+.018*near*near;
+        const height=(1-.052*r.pitch*r.pitch)*(1-.13*depth);
+        // Monotone travel towards the temple. Over-opening and then
+        // reversing the near orbit made the eye slide during a slow pan.
+        const orbit=near*near;
+        const position=sign*(7.8*orbit-(3.7+1.8*down)*depth);
+        const tilt=r.yaw*(.012+.075*r.pitch-.052*depth-.023*orbit);
+        const lift=1.05*orbit-depth*(2.1+1.9*r.pitch);
         // The eyelid rotates around the eyeball. Its inner and outer
         // corners travel different distances. Preserve corneal roundness
         // when the visible opening narrows on the far side.
-        return {x:ex-x+position,y:ey-y+lift,bx:bx-x+position*.64+2.25*r.yaw,by:by-166.9+.7*depth+turn*6.55-.73*rise,
-          scale,height,tilt,curve:.83*depth-.33*near,iris:1+.046*depth-.075*orbit,far,yaw:r.yaw,pitch:r.pitch,roll:r.headRotation};
+        return {x:ex-x+position,y:ey-y+lift,bx:bx-x+position*.78+1.4*r.yaw,by:by-166.9+turn*3.5+.7*lift,
+          scale,height,tilt,curve:.83*depth-.33*near,iris:1+.102*depth-.025*orbit,far,yaw:r.yaw,pitch:r.pitch,roll:r.headRotation};
       };
       const [mx,my]=MANIFEST.mouth_center;
       const [x,y]=projectFace(r,mx,my);
       const [nx,ny]=projectFace(r,384.7,233);
       const [cx,cy]=projectFace(r,384.7,284);
       const a=socket('r'),b=socket('l');
-      const nose=[nx+(18.24-27.94*arc)*s*r.cosPitch,ny-12*r.sinPitch-2.05*turn];
-      return {a,b,mx:x-mx+(2.46+13.38*arc)*s,my:y-my+.41*turn,nose,chin:[cx,cy],
+      const nose=[nx+10.8*s*r.cosPitch,ny-9*r.sinPitch-1.6*turn];
+      return {a,b,mx:x-mx+3.35*s,my:y-my+.41*turn,nose,chin:[cx,cy],
         brows:[a.bx,b.bx,a.by,b.by,a.scale,b.scale,a.tilt,b.tilt]};
     }
 
@@ -5113,7 +5116,7 @@ function createStudioHistory({shared, restore, warn}) {
     // The rear shell has its own silhouette. A turned head reveals a
     // crescent of hair behind the ear, including the underside of the bob.
     // Work in coordinates relative to the part; the neck remains fixed.
-    function napeVertex(r,x,y) {
+    function napeVertex(r,x,y,shell=false) {
       const u=x-CX;
       const near=Math.max(0,-r.yaw*Math.sign(u));
       const far=Math.max(0,r.yaw*Math.sign(u));
@@ -5193,7 +5196,11 @@ function createStudioHistory({shared, restore, warn}) {
       const offsetX=x+dx+Math.sign(u)*(span-inset-arc*bound*7.3)+top+pull+7.35*returnWest+rollOut;
       const [outward,vertical]=domeOffset(r,u,y,offsetX);
       const px=offsetX+outward;
-      const py=y+dy+cover-tuck-lift-hem+6.1*returnWest+pole*.84*round+vertical
+      // Carry the shaded lining behind the exposed cheek as the bob
+      // turns. Fade to zero before the ear and the separate free ends.
+      const liningDrop=shell?free*(1-arSmoothstep((Math.abs(u)-53)/42))
+        *(14+3*opened*rim)*(1-.65*far*rim):0;
+      const py=y+dy+cover-tuck-lift-hem+liningDrop+6.1*returnWest+pole*.84*round+vertical
         -arc*bound*(4.9+3.2*arSmoothstep((92-Math.abs(u))/52));
       return orbitBob(r,x,y,r.head(px,py,domeColour(r,u,y)),true);
     }
@@ -6319,7 +6326,10 @@ function createStudioHistory({shared, restore, warn}) {
     function stepRollLocks(dt,vz){
       const impulse=vz-phys.rollInput;
       phys.rollInput+=-Math.expm1(-18*dt)*impulse;
-      const drive=-.29*(vz+1.25*impulse)*state.physGain;
+      // A quick reversal should move the ends, not sweep the whole
+      // fringe across the opposite eye. Bound the impulse before it
+      // enters the spring so it can release as soon as the head stops.
+      const drive=-14*Math.tanh((vz+.85*impulse)/86)*state.physGain;
       phys.rollBendV+=((drive-phys.rollBend)*324-24.48*phys.rollBendV)*dt;
       phys.rollBend+=phys.rollBendV*dt;
       phys.rollFreeV+=((phys.rollBend-phys.rollFree)*441-26.25*phys.rollFreeV)*dt;
@@ -6486,11 +6496,11 @@ function createStudioHistory({shared, restore, warn}) {
       const inherit=1-.23*weight;
       // The centre lock curves across the far eye as its free edge comes
       // around the forehead. Begin below the fork to avoid a scalp seam.
-      // Keep the far pupil visible while looking down. On an upward
-      // glance the fringe needs a little extra travel to stay in front.
-      const pitchBias=1+.54*r.pitch-Math.max(0,-r.pitch)*(.69-.17*r.yaw);
+      // Even on a downward glance the centre tip stays on the forward
+      // side of the brow. Do not reverse the wrap at negative pitch.
+      const pitchBias=1+.32*r.pitch;
       const wrap=part.wrap ? r.yaw*Math.abs(r.yaw)*part.wrap[r.yaw>0?1:0]
-        * arSmoothstep((v-part.wrapStart)/(part.tip[1]-part.wrapStart))*pitchBias*(r.yaw>0?.91:.93) : 0;
+        * arSmoothstep((v-part.wrapStart)/(part.tip[1]-part.wrapStart))*pitchBias*(r.yaw>0?1.58:1.35) : 0;
       const close=part.margin<0?Math.max(0,r.yaw):0;
       const veil=arSmoothstep((v-part.hinge)/37)*(1-arSmoothstep((v-130)/74));
       const shell=part.wrap?r.yaw*arSmoothstep((v-part.hinge)/42)*
@@ -6898,15 +6908,18 @@ function createStudioHistory({shared, restore, warn}) {
       // bevel just underneath the ink without changing the free tips.
       const overlap=open*2.18*arSmoothstep((y-159)/21)*(1-arSmoothstep((y-188)/29));
       const radius=d+overlap-seat*(1.6+.134*(d-115)+3.56*arSmoothstep((y-173)/92));
+      // The loose side of the short cut hangs outside the cheek. Keep
+      // the three painted edges together as the jaw turns behind them.
+      const fan=state.hairStyle==='bob'?across*arSmoothstep((y-191)/79):0;
       const row=y-seat*.325*(y-176);
       const p=crownPoint(r,capTuning.get('temple-west'),CX-radius,row);
-      if(open>0){
+      if(open>0||fan>0){
         // The outer feather releases earlier than the inner point.
         // Roll the ends together in the local frame, leaving the seam
         // under the temple even as the neck and shoulders turn.
         const outer=arSmoothstep((d-72)/51);
-        const dx=-open*22.5*arSmoothstep((y-204+15*outer)/88);
-        const dy=-open*6.78*arSmoothstep((y-180)/67);
+        const dx=-open*22.5*arSmoothstep((y-204+15*outer)/88)+fan*(6-3*outer);
+        const dy=-open*6.78*arSmoothstep((y-180)/67)+fan*(12+4*outer);
         const c=r.headScale*Math.cos(r.headRotation),s=r.headScale*Math.sin(r.headRotation);
         p[0]+=dx*c-dy*s;
         p[1]+=dx*s+dy*c;
@@ -7100,6 +7113,13 @@ function createStudioHistory({shared, restore, warn}) {
         }
         dx+=spec.side*turn*travel;
         dy+=turn*((west?6.97:-5.43)*lower-(west?8.6:6.1)*pole);
+        // Carry the front silver hook and its rear lining together.
+        // Move along a whole row so the tips keep their painted width.
+        if(west&&state.hairStyle==='bob'&&spec.key.startsWith('temple-')){
+          const fall=turn*arSmoothstep((y-158)/82);
+          dx-=fall*(4.2+2.5*r.pitch);
+          dy+=fall*12;
+        }
         if(outerLock){
           // Carry the intact grey locks behind the skull. The lower
           // lengths follow their roots later, then disappear under the
@@ -8899,7 +8919,7 @@ function createStudioHistory({shared, restore, warn}) {
       }
     }
     function rearLayerPoint(r,key,x,y){
-      if(key==='rear-base')return napeVertex(r,x,y);
+      if(key==='rear-base')return napeVertex(r,x,y,true);
       if(key==='nape-tie')return tieVertex(r,x,y);
       const side=capDynamics.get(key).side;
       if(key.startsWith('nape-lock')){
@@ -13232,10 +13252,24 @@ function createStudioHistory({shared, restore, warn}) {
       const minimum=state.hairStyle==='twin'?394:349;
       const width=Math.max(minimum,349+109*arClamp((h-467)/273,0,1),right-left+23);
       const headroom=(state.hat||state.catEars)?Math.max(0,slope-top)*(.94-.94*stage):0;
-      const sceneHeight=Math.max(h+headroom,width/availableWidth);
+      // On a close lens a forward lean can put a rolled chin below
+      // the crop. Allow room for the fully open mouth on every frame
+      // so speech never pumps the zoom. Use spare sky before zooming out.
+      let sceneHeight=Math.max(h+headroom,width/availableWidth);
+      let frameTop=top;
+      if(follow>0){
+        const open={...r,jaw:1};
+        let bottom=-Infinity;
+        for(let i=16;i<=64;i+=4){
+          const [,y]=r.head(...projectFace(open,...jawLine[i]));
+          bottom=Math.max(bottom,y+15);
+        }
+        frameTop=Math.min(crown-11,Math.max(top,bottom-sceneHeight));
+        sceneHeight=Math.max(sceneHeight,bottom-frameTop);
+      }
       const half=sceneHeight*availableWidth*.5;
       const centre=arClamp(target,right+10-half,left-10+half);
-      const floor=Math.min(top,hem-4-sceneHeight);
+      const floor=Math.min(frameTop,hem-4-sceneHeight);
       const scale=canvas.height/sceneHeight;
       return {scale,x:canvas.width*.5-centre*scale,y:-floor*scale,centre,top:floor,
               crown,left,right,hem,height:sceneHeight};

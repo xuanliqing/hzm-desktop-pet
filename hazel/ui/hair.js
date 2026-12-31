@@ -1680,7 +1680,7 @@
       }
     }
     function rearLayerPoint(r,key,x,y){
-      if(key==='rear-base')return napeVertex(r,x,y);
+      if(key==='rear-base')return napeVertex(r,x,y,true);
       if(key==='nape-tie')return tieVertex(r,x,y);
       const side=capDynamics.get(key).side;
       if(key.startsWith('nape-lock')){

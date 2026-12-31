@@ -584,7 +584,14 @@
         buf.setTransform(n*scale,0,0,n*scale,n*(x-left),n*(y-top));
         this.software(mesh,img,options,buf,n*scale);
         const resolve=g=>{
-          g.save();g.resetTransform();
+          g.save();
+          // The rear lock is shaded on a cropped canvas. Its transform
+          // includes the crop origin. Strip the model scale, retaining
+          // that offset so the final blit doesn't translate it twice.
+          if(g===this.hairShade){
+            const {e,f}=g.getTransform();
+            g.setTransform(1,0,0,1,Math.round(e-x),Math.round(f-y));
+          }else g.resetTransform();
           g.imageSmoothingEnabled=true;
           g.imageSmoothingQuality='low';
           g.drawImage(sheet,0,0,w*n,h*n,left,top,w,h);

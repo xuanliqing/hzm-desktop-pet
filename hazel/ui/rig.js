@@ -60,10 +60,14 @@
       const rollRad = torsoRoll * RAD;
       // The ball of the skull pivots above the neck. A sideways nod
       // rotates the crown about the atlas, leaving the collar on the torso.
-      const atlas=9.65*yaw+(17.5-6.24*yaw*yaw)*Math.sin(az*RAD);
+      // The chin already moves vertically as its forward offset rolls
+      // about the atlas. Compensate only that component, with its sign,
+      // so turning into a tilt doesn't push the jaw into the collar.
+      const bank=Math.sin(az*RAD);
+      const atlas=8.6*yaw+(15.5-4.2*yaw*yaw)*bank;
       const neckX = atlas+hip + lean.headLeanX + 11.2 * chest + 7.8 * waist
                   + (622 - 314) * Math.sin(rollRad) + throat;
-      const neckY = dip + 15.81*arSmoothstep(Math.abs(az)/20)*yaw*yaw + lean.collarDrop - shoulderLift * 3.8 + breath * 1.65
+      const neckY = dip + 23*bank*bank - 19*bank*yaw + lean.collarDrop - shoulderLift * 3.8 + breath * 1.65
                   + 2.4 * Math.abs(clavicle) - p.ParamBodyAngleY * .72;
       const headX = CX + neckX;
       const headY = PIVOT_Y + neckY;
@@ -378,7 +382,7 @@
       const {c,s,turn}=r.skull??=skullAxes(r);
       // Ellipsoid sections shrink at the brow and jaw. Continue the
       // tangent past the visible meridian to avoid turning the hidden
-      // part of the facial mesh inside out. At rest UVs are unchanged.
+      // part of the facial mesh inside out.
       const latitude=(y-198)/(y<198?156:119);
       const section=Math.sqrt(1-.655*latitude*latitude);
       const radius=82.75*section;
@@ -392,7 +396,11 @@
       // molar than at the chin, retaining an uninterrupted underside.
       const hinge=arSmoothstep((width-36)/53)*front;
       const cheekArc=arSmoothstep((width-29)/48)*Math.max(0,r.yaw*Math.sign(u));
-      const cheek=u+Math.sign(u)*(puff+12.63*hinge-3.5*cheekArc)
+      // Keep some cheek volume below the short locks. Apply this in
+      // rest space so the jaw ink, skin, clip and throat cast all agree.
+      const malar=arSmoothstep((y-207)/44)*(1-arSmoothstep((y-252)/34));
+      const cushion=malar*Math.tanh(u/32)*(4.6+1.5*front-2.4*cheekArc);
+      const cheek=u+cushion+Math.sign(u)*(puff+11*hinge-3.5*cheekArc)
         -r.yaw*pad*Math.tanh(width/34)*(1.93+6.23*front);
       const jaw=arSmoothstep((y-237)/47);
       const drop=(2.54-.31*r.pitch)*(r.jaw??state.jaw??0)*jaw*jaw*(1-arSmoothstep(width/69));
@@ -408,7 +416,7 @@
       const lift=Math.max(0,r.pitch);
       const bow=Math.max(0,-r.pitch);
       const arc=arSmoothstep((y-243)/43);
-      const below=arc*(6.1*lift-6.6*bow);
+      const below=arc*(5.2*lift-7.2*bow-1.5);
       const hook=r.yaw*turn*pad*(.93*bow-1.1*lift)*arSmoothstep(width/55);
       const corner=turn*arSmoothstep(width/55)*pad*(lift*(1.25*front-.54*cheekArc)
         +bow*(.57*front+1.29*cheekArc));
@@ -416,9 +424,10 @@
       const mass=arch*(2.97*front+1.36*cheekArc);
       const curve=front*arSmoothstep((y-242)/26)*arSmoothstep(width/36);
       const angle=arSmoothstep((width-31)/26);
-      const mandible=r.yaw*turn*angle*(1-front)*5.42*Math.exp(-(((y-244)/16.34)**2));
+      const mandible=r.yaw*turn*angle*(1-front)*3.2*Math.exp(-(((y-244)/16.34)**2));
+      const chinLead=4.5*r.yaw*arc*(1-arSmoothstep(width/60));
       const underside=r.yaw*turn*Math.tanh(u/16)*arSmoothstep((y-263)/21)*2.19;
-      return [CX+px+hollow+hook+.88*turn*r.yaw*lower-1.13*r.yaw*curve+mandible+Math.sign(u)*round,
+      return [CX+px+hollow+hook+chinLead-1.13*r.yaw*curve+mandible+Math.sign(u)*round,
         186+py-2.47*lower*turn+mass+below+corner-underside];
     }
 
@@ -432,7 +441,7 @@
       // The concha faces the camera as the ear clears the fringe. The
       // opposite helix passes underneath the cheek without a crossfade.
       const dx=side*78.8*c+(sideDepth+4*near)*s+(x-center)*k
-        -side*17.3*arSmoothstep(far/.77) - (side>0?8.02:-2.12)*arSmoothstep(near)
+        -side*17.3*arSmoothstep(far/.77) - (side>0?8.02:9.8)*arSmoothstep(near)
         -side*(side<0?11.7:9.5)*arSmoothstep(near/.34)*(1-arSmoothstep((near-.41)/.57));
       const dy=(y-214)*(1-(side>0?.231:.165)*near-.19*far)+214+(side>0?-3.2:1.58)*near
         -r.sinPitch*(sideDepth*c-side*64*s+.15*(y-214));
@@ -445,54 +454,37 @@
 
     function faceAnchors(r) {
       const {s,turn}=r.skull??=skullAxes(r);
-      // Between profile and front view the orbit on the visible half
-      // opens outwards along the cheekbone. The two canthi follow
-      // different tangents. Keep the terminal three-quarter pose tied
-      // to the closed-eye roll study, and pitch in skull space first.
-      const arc=turn*(1-turn);
-      const opening=arSmoothstep(turn)*(1-turn*turn);
+      // Work in skull space. The roll is applied once, by r.head, to
+      // both eyelids, the brow and the corresponding spectacle lens.
       const socket=side=>{
         const [x,y]=MANIFEST.eyes[side].center;
         const [ex,ey]=projectFace(r,x,y);
         const [bx,by]=projectFace(r,x,166.9);
         const sign=side==='l'?1:-1;
         const far=Math.max(0,sign*r.yaw),near=Math.max(0,-sign*r.yaw);
-        const depth=far*(.26+.74*far);
-        const scale=state.headMode==='parallax'?1-.13*far:1-.299*depth+.026*near*near-.023*depth*Math.max(0,-r.pitch);
-        const height=(1-.048*r.pitch*r.pitch)*(1-.099*depth);
-        const orbit=(near?1:0)*opening;
-        const farOrbit=(far?1:0)*opening;
-        // At the outside of the orbit both lids arc upwards. A rolled
-        // head already supplies part of the observed difference. Dampen
-        // the correction there and for compound pitch, preserving the
-        // measured closed-eye pose. Never move one eye on a wink.
-        const rim=arSmoothstep((Math.abs(r.yaw)-.46)/.54);
-        const rollIn=1-.919*arSmoothstep(Math.abs(r.headRotation)/(.29));
-        const latitude=rim*rollIn*(1-.49*r.pitch*r.pitch);
-        const rise=latitude*(5.1*far*far-1.19*near*near);
-        const tilt=r.yaw*(.015+.014*depth+.067*r.pitch-.047*orbit+.077*farOrbit)
-          -r.yaw*latitude*(.093*far+.041*near);
+        const depth=far*(.20+.80*far);
         const down=Math.max(0,-r.pitch);
-        const corner=down*depth*(1.63+.47*far);
-        // Let the far iris clear the centre lock at the end of the turn.
-        const reveal=arSmoothstep((far-.77)/.23)*rollIn*(1-.6*r.pitch*r.pitch);
-        const position=sign*(10.92*orbit+2.53*farOrbit+(sign<0?1.77:1.14)*reveal
-          -1.12*turn-3.52*near*near-3.71*depth-corner);
-        const lift=.81*depth-.25*turn-.85*corner+.46*depth*Math.max(0,r.pitch)
-          +2.45*orbit+.22*farOrbit-rise;
+        const scale=state.headMode==='parallax'?1-.13*far:1-(.34+.04*down)*depth+.018*near*near;
+        const height=(1-.052*r.pitch*r.pitch)*(1-.13*depth);
+        // Monotone travel towards the temple. Over-opening and then
+        // reversing the near orbit made the eye slide during a slow pan.
+        const orbit=near*near;
+        const position=sign*(7.8*orbit-(3.7+1.8*down)*depth);
+        const tilt=r.yaw*(.012+.075*r.pitch-.052*depth-.023*orbit);
+        const lift=1.05*orbit-depth*(2.1+1.9*r.pitch);
         // The eyelid rotates around the eyeball. Its inner and outer
         // corners travel different distances. Preserve corneal roundness
         // when the visible opening narrows on the far side.
-        return {x:ex-x+position,y:ey-y+lift,bx:bx-x+position*.64+2.25*r.yaw,by:by-166.9+.7*depth+turn*6.55-.73*rise,
-          scale,height,tilt,curve:.83*depth-.33*near,iris:1+.046*depth-.075*orbit,far,yaw:r.yaw,pitch:r.pitch,roll:r.headRotation};
+        return {x:ex-x+position,y:ey-y+lift,bx:bx-x+position*.78+1.4*r.yaw,by:by-166.9+turn*3.5+.7*lift,
+          scale,height,tilt,curve:.83*depth-.33*near,iris:1+.102*depth-.025*orbit,far,yaw:r.yaw,pitch:r.pitch,roll:r.headRotation};
       };
       const [mx,my]=MANIFEST.mouth_center;
       const [x,y]=projectFace(r,mx,my);
       const [nx,ny]=projectFace(r,384.7,233);
       const [cx,cy]=projectFace(r,384.7,284);
       const a=socket('r'),b=socket('l');
-      const nose=[nx+(18.24-27.94*arc)*s*r.cosPitch,ny-12*r.sinPitch-2.05*turn];
-      return {a,b,mx:x-mx+(2.46+13.38*arc)*s,my:y-my+.41*turn,nose,chin:[cx,cy],
+      const nose=[nx+10.8*s*r.cosPitch,ny-9*r.sinPitch-1.6*turn];
+      return {a,b,mx:x-mx+3.35*s,my:y-my+.41*turn,nose,chin:[cx,cy],
         brows:[a.bx,b.bx,a.by,b.by,a.scale,b.scale,a.tilt,b.tilt]};
     }
 
@@ -992,7 +984,7 @@
     // The rear shell has its own silhouette. A turned head reveals a
     // crescent of hair behind the ear, including the underside of the bob.
     // Work in coordinates relative to the part; the neck remains fixed.
-    function napeVertex(r,x,y) {
+    function napeVertex(r,x,y,shell=false) {
       const u=x-CX;
       const near=Math.max(0,-r.yaw*Math.sign(u));
       const far=Math.max(0,r.yaw*Math.sign(u));
@@ -1072,7 +1064,11 @@
       const offsetX=x+dx+Math.sign(u)*(span-inset-arc*bound*7.3)+top+pull+7.35*returnWest+rollOut;
       const [outward,vertical]=domeOffset(r,u,y,offsetX);
       const px=offsetX+outward;
-      const py=y+dy+cover-tuck-lift-hem+6.1*returnWest+pole*.84*round+vertical
+      // Carry the shaded lining behind the exposed cheek as the bob
+      // turns. Fade to zero before the ear and the separate free ends.
+      const liningDrop=shell?free*(1-arSmoothstep((Math.abs(u)-53)/42))
+        *(14+3*opened*rim)*(1-.65*far*rim):0;
+      const py=y+dy+cover-tuck-lift-hem+liningDrop+6.1*returnWest+pole*.84*round+vertical
         -arc*bound*(4.9+3.2*arSmoothstep((92-Math.abs(u))/52));
       return orbitBob(r,x,y,r.head(px,py,domeColour(r,u,y)),true);
     }

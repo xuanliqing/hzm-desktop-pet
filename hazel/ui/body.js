@@ -81,7 +81,9 @@
         armScale: 1.0 - dz * 0.04,
         armRotDeg: dz * 2.8,
         headLeanX: dz * -3.8,
-        headLeanScale: dz >= 0 ? (1.0 + dz * 0.105) : (1.0 + dz * 0.075),
+        // Little change on a breathing cycle. A deliberate lean brings
+        // the face towards the lens faster than the collar and shoulders.
+        headLeanScale: dz >= 0 ? 1 + dz*(.105+.095*dz) : 1 + dz*.075,
         leanPitchDeg: dz >= 0 ? (-dz * 9.5) : (-dz * 6.0),
         leanRollDeg: dz >= 0 ? (dz * 2.8) : (dz * 1.4),
         leanGazeY: dz >= 0 ? (dz * 0.26) : (dz * 0.14),
