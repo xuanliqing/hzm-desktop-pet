@@ -184,6 +184,48 @@ function check() {
   for (const [back,front] of [['return-upper','upper-mint'],['return-mid','mid'],['return-low','low-mint']]) {
     assert.ok(order.indexOf('wave-tail-'+back)<order.indexOf('wave-tail-'+front));
   }
+  // Only the free end should move when the wisp reverses independently.
+  // Probe the rendered positions, including the underlying tail transform.
+  const held = pose(-20,-8,0);
+  const strand = capDynamics.get('tail-return-upper');
+  const sampleWave = () => {
+    plates.clear();
+    renderOrnament(held,true);
+    const outer = plates.get('wave-tail-return-upper');
+    const upper = plates.get('wave-tail-upper-mint');
+    assert.deepEqual(outer(4,-4),upper(4,-4),'wisp slid off the tie');
+    return [upper(49,50),outer(34,89),plates.get('wave-tail-low-mint')(22,112),
+      plates.get('wave-tail-end')(9,197)];
+  };
+  const savedVelocity = strand.tipV;
+  strand.tipV = -4;
+  const outgoing = sampleWave();
+  strand.tipV = 4;
+  const returning = sampleWave();
+  strand.tipV = savedVelocity;
+  assert.deepEqual(outgoing[0],returning[0]);
+  assert.deepEqual(outgoing[2],returning[2]);
+  assert.ok(outgoing[1][0]-returning[1][0]>4,'outer strand stuck to first fold');
+  // Repeat the same turn and stop. No reset or time-driven flutter
+  // while the head holds its pose, even after a fast reversal.
+  const atRest = () => {
+    for(let i=0;i<360;i++)stepPhysics(1/120,1,-20,-8,0,0,false);
+    return sampleWave();
+  };
+  const rest = atRest();
+  for(const fps of [30,60,120]){
+    for(const sign of [1,-1]){
+      for(let i=1;i<=fps/5;i++)
+        stepPhysics(1/fps,1,sign*(40*i/(fps/5)-20),-8,0,0,false);
+    }
+    const stop = sampleWave();
+    stepPhysics(.1,1,-20,-8,0,0,false);
+    const later = sampleWave();
+    assert.ok(Math.abs(later[1][0]-stop[1][0])>1,'wisp froze at a stop');
+    const settled = atRest();
+    for(let j=0;j<rest.length;j++)assert.ok(
+      Math.hypot(...settled[j].map((a,k)=>a-rest[j][k]))<.01,'hair drift at '+fps);
+  }
   state.layerVisible['tail-mint']=state.layerVisible['tail-low']=false;
   plates.clear(); renderOrnament(pose(0,0,0),true);
   assert.ok(plates.has('wave-tail-upper') && !plates.has('wave-tail-low'));

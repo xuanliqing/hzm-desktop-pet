@@ -1726,7 +1726,7 @@
         renderDetailGroup('bow-'+i,(x,y)=>{
           const t=arSmoothstep((y-269)/(i?32:40));
           const drift=Math.tanh((swing-phys.cherryAngle)/12)*(i?4.5:6.6);
-          const separate=wave?(i?4.8:1.2)+(i?5.2:-3.2)*twist:0;
+          const separate=wave?(i?6.1:6.7)+(i?5.2:-3.2)*twist:0;
           return ornament(x+(drift+separate)*t*layerMotion('bow-'+i+'-silk'),
             y-(wave?5*t:0));
         },{aa:true});
