@@ -27,7 +27,7 @@ npm --prefix hazel/desktop start
 打包前先审查 Git 跟踪清单，使用干净的 Electron 45.8.2 Windows x64 解压目录。从 Git 工作副本运行以下命令，目标 ZIP 须不存在。省略最后的参数可在首次设置语音时再下载两份权重。
 
 ~~~powershell
-py -3.11 package_windows.py --electron local/electron --out hzm-desktop-pet-v1.3.8-win64.zip --with-weights
+py -3.11 package_windows.py --electron local/electron --out hzm-desktop-pet-v1.3.9-win64.zip --with-weights
 ~~~
 
 按 F2 打开「桌面 → 微调大小」可设置 60% 到 200% 的缩放。测试时请区分 Windows 的显示缩放与角色自身的大小。完成上面的桌面构建和依赖安装后，可在仓库根目录测试 125% 显示缩放下的连续拖动、输入框、画布和控制台。
@@ -39,7 +39,7 @@ node --test tests/desktop.cjs tests/window-layout.cjs
 
 ## 头部运动检查
 
-本分支 v1.3.8 在已有分层模型上用代码绘制鬓发、细发和侧卷发。直接打开[单文件网页](haizawa_mitsuru_live2d.html)可试用。桌宠加载的是构建生成的 `portrait.js`，只更新网页不会改变已安装的桌宠。使用已解压的 v1.3.0 至 v1.3.7 Windows 包时，退出桌宠，备份原包里的 `resources/app/portrait.js`，再用本分支构建的 `hazel/desktop/portrait.js` 替换即可。这样只更新模型，保留原配置、记忆、语音环境和原包的版本标识。
+本分支 v1.3.9 在已有分层模型上用代码绘制鬓发、细发和侧卷发。直接打开[单文件网页](haizawa_mitsuru_live2d.html)可试用。桌宠加载的是构建生成的 `portrait.js`，只更新网页不会改变已安装的桌宠。使用已解压的 v1.3.0 至 v1.3.8 Windows 包时，退出桌宠，备份原包里的 `resources/app/portrait.js`，再用本分支构建的 `hazel/desktop/portrait.js` 替换即可。这样只更新模型，保留原配置、记忆、语音环境和原包的版本标识。
 
 1. 用樱桃短发、常规风纪表情。水平转向画面右侧，观察耳后长发从后脑边缘露出，再快速转向左侧，检查发梢是否平稳收回。切换到半身取景，比较站直、前倾和低头时下巴与衣领的间距。
 2. 切到脸部特写，试左右转头、侧倾小憩和前倾。用银白下半框检查镜片与眼睛是否一起转动。切换到长发和双马尾各试一次。
@@ -49,6 +49,7 @@ node --test tests/desktop.cjs tests/window-layout.cjs
 6. 半身取景下快速左右换向，低头、回正并保持静止。确认上卷贴着系带，沿外侧的细发不被肩前折弯牵走，停头后发尖短暂回摆再静止。运行 `node tests/head-pose.cjs` 可复测系带连接、细丝独立运动和三种帧率下的收束。
 7. 选无帽、无猫耳的樱桃短发，核对发顶两侧到耳边的过渡。保持头部角度不变，轻移身体或开启呼吸，观察外侧细丝与下层发束的相对位移。所有输入停止后，发丝应逐渐静止。再戴上帽子和猫耳，检查贴合位置仍与原来一致。
 8. 侧转时检查樱桃旁的短发和长发，长发应沿脸颊向内弯，短发的根部不应露出空隙。低头时观察银色长发从发饰前方经过，上卷和肩前发束的明暗应分别移动。关掉薄荷色挑染，确认银色主束仍然连续。自定义 PSD 覆盖 `temple-east` 或 `temple-tip-east` 后，贴脸长发使用原发片。
+9. 特写下向左右转到最大角度，检查下巴两侧是否顺着脸颊收起，远侧的眼尾能否在刘海下露出。保持侧转，低头到底再抬起。耳后的银灰外层应延伸到暗色内层外侧，樱桃外的细发应在抬头后稍迟归位。停住后再反向转头，检查眼睛、耳朵与贴脸发束交界处有无跳动。
 
 在仓库根目录运行 `node tests/head-pose.cjs`。它检查灰泽满的脸部和后脑网格、耳后发梢换向、下巴与领口间距、五官轨迹、眼睑闭合、刘海遮挡、镜桥连接、近景裁切、鼠标回正和 Canvas 2D 后发位置。它和 `tests/geometry.cjs` 的校准人偶测试相互独立。
 
