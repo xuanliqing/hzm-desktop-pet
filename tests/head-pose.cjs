@@ -150,7 +150,12 @@ function check() {
     assert.equal(grid.audit().failed,0,'folded '+id);
     plates.set(id,project);
   };
-  let separation = 0;
+  const originalRenderer = renderer;
+  renderer = {bobView:''};
+  MANIFEST.overrides = [];
+  state.layerVisible['temple-east']=state.layerVisible['temple-return-east']=true;
+  assert.ok(useSoftBob());
+  let separation = 0, previousTip;
   for (let i=0;i<=96;i++) {
     const x = 25*Math.sin(Math.PI*i/48), y = -24*Math.sin(Math.PI*i/96);
     stepPhysics(1/120,1,x,y,-x*.62,0,false);
@@ -161,6 +166,18 @@ function check() {
     assert.ok(upper && low && plates.size===9);
     assert.deepEqual(upper(0,0),low(0,0),'unbound side lock');
     separation = Math.max(separation,Math.abs(phys.rootAngle-phys.tipAngle));
+    for (const key of ['hem-west','side-tip-west','temple-wing-west']) {
+      softBobEdge(r,capTuning.get(key),null);
+    }
+    drawTempleSlip(r);
+    assert.equal(plates.size,13,'missing cheek layer');
+    const wing = plates.get('bob-curve-temple-wing-west');
+    const start = crownPoint(r,capTuning.get('temple-wing-west'),283,115);
+    assert.deepEqual(wing(283,115).slice(0,2),start.slice(0,2),'free hook lost its root');
+    const tip = wing(269,227);
+    if (previousTip)assert.ok(Math.hypot(tip[0]-previousTip[0],tip[1]-previousTip[1])<9,
+      'loose hook jumped on reversal');
+    previousTip = tip;
   }
   assert.ok(separation>1,'tip moved rigidly with the root');
   const order = [...plates.keys()];
@@ -176,7 +193,10 @@ function check() {
   lookCut=savedCut; state.layerVisible=savedLayers;
   MANIFEST.overrides=['tail-mid'];
   assert.ok(!useSideWave(),'custom coil ignored');
+  MANIFEST.overrides=['hem-west'];
+  assert.ok(!useSoftBob(),'custom side lock ignored');
   MANIFEST.overrides=[];
+  renderer=originalRenderer;
   for(let i=0;i<360;i++)stepPhysics(1/120,1,0,0,0,0,false);
   for (const a of [phys.rootAngle,phys.midAngle,phys.tipAngle])assert.ok(Math.abs(a)<.001,'tail drift');
   clearFringeMotion();

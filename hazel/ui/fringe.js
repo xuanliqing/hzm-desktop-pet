@@ -249,7 +249,7 @@
       // hair catches up. Use the same damped input as the hinge so a
       // stopped pose decays to its calibrated shape. Limit the travel
       // to the free end and share it with the fine lock alongside it.
-      const lag=part.wrap?-11*weight*Math.tanh(a.drive*state.physGain/204)
+      const lag=part.wrap?-15*weight*Math.tanh(a.drive*state.physGain/204)
         *Math.min(1,strength)*arSmoothstep(Math.abs(a.drive)/180):0;
       const outside=arSmoothstep(-r.yaw*part.margin)*weight;
       const close=part.margin<0?Math.max(0,r.yaw):0;
@@ -272,7 +272,7 @@
                 +point*(.94-3.07*arSmoothstep((u-143)/15)),
               py*inherit+mix(drop,1.95*Math.tanh(drop/1.95),short)*gain
                 - (part.wrap ? .18*r.yaw*r.yaw*weight:0)-sweepEnd*(4.5+4.1*r.pitch)-clear-outside*9
-                - 1.72*Math.min(1.3,roundTip)
+                - 1.72*Math.min(1.3,roundTip)-(part.wrap?weight*(3.8-3.1*turn):0)
                 +close*veil*arSmoothstep((u-58)/34)*14.38+point*.429];
     }
 
@@ -437,12 +437,29 @@
         const a=hairDynamics.get(part.key);
         const bend=Math.tanh((a.tip-a.root)*.27);
         const lift=Math.tanh(a.lift*.47);
-        const gap=arClamp(4.5+.62*r.dz-1.04*r.pitch+.13*part.depth
-          +.94*Math.abs(bend)-1.07*lift+(part.wrap?.6:0),2.25,7.6);
+        const gap=arClamp(3.6+.42*r.dz-1.04*r.pitch+.13*part.depth
+          +.94*Math.abs(bend)-1.07*lift-(part.wrap?.96:0),1.65,6.6);
         const shadow=!renderer.bobView&&castsHairShadow(part.key)?
-          fringeProjection(r,.69-3.15*r.yaw-.81*bend,small?gap*.61:gap,small?.062:.106+.044*r.yaw*r.yaw):null;
+          fringeProjection(r,.69-3.15*r.yaw-.81*bend,small?gap*.61:gap,small?.052:.074+.026*r.yaw*r.yaw):null;
         illuminateLock(r,part,rect,hairGrid(part,rect),shadow);
         drawEndLocks(r,part,rect,shadow);
+        if(part.key==='fringe-thread-right'&&!renderer.bobView&&
+           !MANIFEST.overrides.includes(part.key)){
+          // The free fibre crosses the outer lash after the short bang
+          // starts lifting. Pin the root to the parent at the same UV.
+          const parent=lockByKey.get(part.parent);
+          const drift=Math.min(1.5,state.fringeGain*fringeStrength.get(part.key))*
+            Math.tanh((a.tip-a.root)*.22);
+          lookCut('fringe-fine-arc',[160,104,38,70],9,22,g=>{
+            const {fill,wash}=brushLook(g);
+            const colour=wash(164,108,184,172,[[0,'#89808700'],[.42,'#6f666b64'],[1,'#655962a6']]);
+            fill('M164 108 C166 137 177 155 191 170 Q196 159 192 134 Q195 156 191 168 Q168 144 164 108Z',
+              '#cbc6c4ae',colour,.47);
+          },(u,v)=>{
+            const tip=arSmoothstep((v-122)/50);
+            return fringePoint(r,parent,x+u+tip*(3.6*drift+.6*r.yaw),y+v-tip*(.45+1.5*r.pitch));
+          },{compact:[5,14]});
+        }
       }
     }
 
@@ -976,17 +993,17 @@
         const inward=near?(west?-3.3*rim+3.4*hook:-6.4*rim+12.6*hook)
           :(west?.3*rim+6.9*hook:.4*rim+8.3*hook);
         dx-=spec.side*turn*inward;
-        dy+=turn*hook*(near?(west?7.3:3.7):(west?-.8:9.4));
+        dy+=turn*hook*(near?(west?1.5:3.7):(west?-17.4:9.4));
         if(near&&west){
           const tip=turn*arSmoothstep((y-211)/31);
-          dx+=tip*3.6;
-          dy+=tip*7.8;
+          dx-=tip*1.2;
+          dy+=tip*5.4;
         }
         if(!near&&west){
           // The short end passes in front of the cheek during the
           // reversal and then turns away below the far ear.
           const sweep=arSmoothstep(away/.49)*(1-arSmoothstep((away-.60)/.25));
-          dx+=(sweep*12.4+turn*5.6)*hook;
+          dx+=(sweep*7.1-turn*3.6)*hook;
           dy+=turn*hook*6.5;
         }
         if(!west){
@@ -1016,8 +1033,14 @@
           // Above the knot the silver tips pass in front of the beads.
           // Pull their ends back across the ear as it turns into view.
           const cover=end*(1-arSmoothstep(Math.max(0,-away)/.77));
-          dx+=cover*(3.2+2.6*turn);
-          dy+=cover*(3.8+2.7*turn);
+          dx+=cover*(3.2+7.8*turn);
+          dy+=cover*(3.8+.3*turn);
+          // Only the last part of the hook swings inward. The shared
+          // arc above it still covers the base of the shorter lock.
+          const arcTip=arSmoothstep((y-202)/43);
+          const trail=Math.tanh(.76*a.tip)*gain;
+          dx+=arcTip*(3.3*turn-4.4*trail);
+          dy+=arcTip*(-4.2*turn+1.6*trail);
         }
       }
       p[0]+=dx*c-dy*s;p[1]+=dx*s+dy*c;

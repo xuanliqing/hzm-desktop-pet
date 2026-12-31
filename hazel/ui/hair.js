@@ -1022,8 +1022,75 @@
       return {atlas,gain,dx:side*(.44*tilt+.08*tip),dy:1.75*r.pitch+.17*tip};
     }
 
+    // From the front the loose side reads as a single long bevel. Only
+    // the pointed lining and a fine free hook separate from that edge.
+    // Keep the original cuts together when an artist replaces the PSD.
+    function useSoftBob(){
+      return state.hairStyle==='bob'&&!renderer.bobView&&
+        !MANIFEST.overrides?.some(id=>cheekFork(id)||id==='temple-wing-west');
+    }
+
+    function softBobEdge(r,spec,shadow){
+      const key=spec.key;
+      const wing=key==='temple-wing-west',lining=key==='side-tip-west';
+      const angle=arSmoothstep(r.yaw/.85),far=arSmoothstep(-r.yaw/.85);
+      const a=capDynamics.get(key);
+      const lag=layerMotion(key)*Math.tanh(.76*a.tip);
+      const c=r.headScale*Math.cos(r.headRotation),s=r.headScale*Math.sin(r.headRotation);
+      const point=(x,y)=>{
+        const p=crownPoint(r,spec,x,y);
+        const h=arSmoothstep((y-(wing?134:198))/(wing?88:81));
+        const sweep=wing?-5*lag+.75-9.8*far:-(lining?5.2:3.6)*lag;
+        const inner=lining?arSmoothstep((x-302)/32):0;
+        const dx=h*(sweep+(wing?0:(lining?1.5:1)-7*angle-10*far+inner*far*3.5));
+        const dy=h*(wing?4-4*far+2*lag:(lining?-4:15)*angle+(8-6*inner)*far-2.5*lag);
+        p[0]+=dx*c-dy*s;p[1]+=dy*c+dx*s;
+        if(wing)p[2]*=1-.31*angle;
+        else if(!lining)p[2]*=1+.065*far*h+.114*angle*h;
+        return p;
+      };
+      const id='bob-curve-'+key;
+      if(wing){
+        lookCut(id,[246,113,41,120],12,44,g=>{
+          const {fill,wash}=brushLook(g);
+          fill('M283 115 C259 146 241 202 269 227 C246 198 264 150 283 115Z',
+            wash(250,130,267,227,[[0,'#aba6a9'],[.68,'#cdc8c8'],[1,'#8a818a']]),
+            wash(260,129,260,218,[[0,'#60545d00'],[.47,'#554e58'],[1,'#4c464e']]),.79);
+        },point,{receiver:true,shadow,compact:[6,22]});
+      }else if(lining){
+        lookCut(id,[259,152,96,137],22,43,g=>{
+          const {fill,line,wash}=brushLook(g);
+          fill('M278 158 C265 210 303 242 293 273 Q300 267 302 248 '+
+            'Q321 257 342 282 Q334 261 338 244 L348 191Z',
+            wash(279,204,333,258,[[0,'#8f8a8e'],[.41,'#726c72'],[.67,'#48434d'],[1,'#514c53']]),'#453f4b',.81);
+          fill('M284 205 Q300 245 325 255 L336 272 Q301 250 284 205Z',
+            wash(303,224,332,272,[[0,'#39354300'],[.68,'#6c898478'],[1,'#b6e3cd9a']]));
+          line('M302 232 Q323 259 336 262','#39323d82',.72);
+        },point,{compact:[10,22]});
+      }else{
+        lookCut(id,[258,137,81,149],21,49,g=>{
+          const {fill,line,wash}=brushLook(g);
+          const shape=fill('M272 139 C251 213 283 268 335 281 Q311 263 302 215 L304 154Z',
+            wash(268,150,312,276,[[0,'#c8c3c4'],[.54,'#c1bcbd'],[.82,'#c7c2c1'],[1,'#a39da1']]));
+          g.save();g.clip(shape);
+          fill('M268 174 C295 237 296 238 335 281 L331 179Z',
+            wash(288,209,322,276,[[0,'#756c7529'],[.67,'#635d6782'],[1,'#a49d9f36']]));
+          fill('M265 183 Q270 254 318 273 Q271 248 265 183Z','#f7f3eb62');
+          line('M274 206 Q280 252 325 276','#776f785b',.73);
+          g.restore();
+          line('M272 139 C251 213 283 268 335 281 Q311 263 302 215',
+            wash(283,158,278,268,[[0,'#50495900'],[.47,'#504959d5'],[1,'#423944']]),.93);
+        },point,{compact:[9,23]});
+      }
+    }
+
     function drawCrownSections(r,templeShadow,pass='all',side=0){
-      for(const spec of boundHair.values()){
+      const soft=useSoftBob();
+      for(let spec of boundHair.values()){
+        // The dark lining goes down before the long silver bevel. Test
+        // visibility after choosing the actual piece for this depth.
+        if(soft&&spec.key==='hem-west')spec=boundHair.get('side-tip-west');
+        else if(soft&&spec.key==='side-tip-west')spec=boundHair.get('hem-west');
         if(state.layerVisible[spec.key]===false)continue;
         if(!state.layerVisible['front hair'])continue;
         if(state.hairStyle==='twin'&&!renderer.bobView&&spec.key.startsWith('temple-wing-'))continue;
@@ -1032,14 +1099,18 @@
         if(pass==='front'?under:!under)continue;
         if(pass==='below'&&overNape(spec))continue;
         if(pass==='rim'&&!overNape(spec))continue;
+        const receiver=spec.key.startsWith('temple-');
+        const owner=spec.side<0?'temple-west':'temple-east';
+        const shadow=receiver&&castsHairShadow(owner)?templeShadow:null;
+        if(soft&&(spec.key==='hem-west'||spec.key==='side-tip-west'||spec.key==='temple-wing-west')){
+          softBobEdge(r,spec,shadow);
+          continue;
+        }
         const {plane,rect}=spec;
         const id=spec.key==='crown-core'?'front hair':spec.key;
         const {cols:col,rows:row,flow,compact}=hairGrid(spec,rect);
         const project=(x,y)=>crownPoint(r,spec,x,y);
         const exclude=(under&&behindBeads.has(spec.key))||spec.key==='temple-wing-east'?4:0;
-        const receiver=spec.key.startsWith('temple-');
-        const owner=spec.side<0?'temple-west':'temple-east';
-        const shadow=receiver&&castsHairShadow(owner)?templeShadow:null;
         const mark=receiver&&spec.side>0&&!exclude?8:0;
         renderer.surface(id,plane,rect,col,row,project,{aa:true,shadow,exclude,flow,compact,receiver,mask:mark,
           domeDetail:foldLight(r,spec,rect)});
@@ -1145,12 +1216,12 @@
       const far=Math.max(0,lock.margin*r.yaw);
       const roll=Math.sin(r.headRotation);
       const slope=(.089*r.yaw-.15*roll-.034*wind-.032*lock.margin*r.pitch)*gain;
-      const dx=(-5.42*r.yaw+.88*wind+1.46*r.pitch*lock.margin-2.9*roll)*gain;
-      const dy=(-3.82*r.pitch+.72*wind+.81*far)*gain+slope*centre;
+      const dx=(-6.18*r.yaw+1.42*wind+1.46*r.pitch*lock.margin-2.9*roll)*gain;
+      const dy=(-4.32*r.pitch+.97*wind+.81*far)*gain+slope*centre;
       return {
         u:132+centre-lock.box[0],v:82-lock.box[1],dx,dy,slope,
-        width:1-gain*(.089*far+.047*r.yaw*r.yaw),
-        height:1+gain*(.117*r.pitch-.145*far-.085*lock.margin*roll),
+        width:1+gain*(.076-.089*far-.047*r.yaw*r.yaw),
+        height:1+gain*(.09+.117*r.pitch-.145*far-.085*lock.margin*roll),
         energy:arClamp(1-gain*(.35*far+.11*r.yaw*r.yaw+.10*Math.max(0,-r.pitch)
           +.059*wind*lock.margin+.065*lock.margin*roll),.41,1)
       };
@@ -1458,7 +1529,33 @@
       return crownPoint(r,capTuning.get(spec.parent),px,py);
     }
 
+    // A thin sliver of the reverse face continues under the mint hook.
+    // Its visible length changes as the ear turns towards the viewer.
+    function drawTempleSlip(r){
+      const owner='temple-east',key='temple-return-east';
+      if(state.hairStyle!=='bob'||renderer.bobView||!state.layerVisible[owner]||
+         !state.layerVisible[key]||MANIFEST.overrides.some(id=>id===key||id===owner))return;
+      const exposure=arSmoothstep(-r.yaw/.82),away=arSmoothstep(r.yaw/.82);
+      const carry=looseEnd(key),parent=capTuning.get(owner);
+      const root=crownPoint(r,parent,482,204);
+      const end=crownPoint(r,parent,442,254);
+      const c=Math.cos(r.headRotation)*r.headScale,s=Math.sin(r.headRotation)*r.headScale;
+      const dx=11-12*exposure+5*away-1.8*carry;
+      const dy=-18+20*exposure+18*away+.52*carry;
+      // Between the two projected anchors the slip bows out on its own
+      // chord. It must not inherit the tight corner of the broad hook.
+      const vx=(end[0]+c*dx-s*dy-root[0])/80,vy=(end[1]+s*dx+c*dy-root[1])/80;
+      const point=(x,y)=>[root[0]+vx*y+vy*x,root[1]+vy*y-vx*x,1];
+      lookCut('bob-mint-slip',[-2,-2,19,84],6,22,g=>{
+        const {fill,wash}=brushLook(g);
+        fill('M0 0 C13 35 13 61 0 80 C18 62 16 25 0 0Z',
+          wash(0,19,0,80,[[0,'#817980'],[.75,'#ada7a9'],[1,'#c6c2bf']]),
+          wash(0,24,0,80,[[0,'#5a505600'],[.75,'#594e56b7'],[1,'#443b45']]),.8);
+      },point,{compact:[4,13]});
+    }
+
     function renderTempleReturns(r,shadow){
+      drawTempleSlip(r);
       for(const spec of templeReturns()){
         if(state.layerVisible[spec.parent]===false)continue;
         const group=groups.get(spec.key);
@@ -1971,6 +2068,8 @@
       };
       const high=carry('tail-upper'),low=carry('tail-low');
       const end=layerMotion('tail-end')*slip;
+      const outer=carry('tail-return-upper');
+      const flick=carry('tail-end');
       // At the shoulder the lock doubles back. Let that fold travel
       // across the jacket while the free bottom still trails the turn.
       const fold=17*Math.tanh((14*high+10*low-7*roll)/17);
@@ -1984,12 +2083,17 @@
         const point=(x,y)=>{
           const t=arSmoothstep((y-9)/68),bend=arSmoothstep((y-45)/58);
           const u=arSmoothstep((y-109)/48);
-          const spread=1+.065*up*t*(1-bend)-.07*roll*bend+.062*r.sinYaw;
+          const spread=1+.065*up*t*(1-bend)-.07*roll*bend+.062*r.sinYaw
+            +.115*u-.08*arSmoothstep((y-155)/28);
+          // The light flyaway is not bound into the lower fold. Let
+          // its last third continue past the main lock on a reversal.
+          const fibre=key==='tail-return-upper'?arSmoothstep((y-23)/62):0;
+          const free=arSmoothstep((y-137)/48);
           const dx=t*(slide+(4.8*up-4.2*high)*(1-bend)+(fold*(1-.37*u)-4.1)*bend)
-            +u*end*4.3;
+            +fibre*(6.3*high-11*outer-4.3)-free*9.2*flick+u*end*4.3;
           const flare=arSmoothstep(y/35)*(1-arSmoothstep((y-45)/48));
-          return tail(468+x*spread+dx+flare*(2.5+3.1*r.sinYaw),
-            259+.956*y+1.5*t*up-2.45*u*roll);
+          return tail(468+x*spread+dx+flare*(.4+2.2*r.sinYaw),
+            259+.956*y+1.5*t*up-2.45*u*roll+fibre*(3.6-2.7*outer)-free*3.5*end*end);
         };
         const id='wave-'+key+(colour&&mint?'-mint':'');
         lookCut(id,rect,Math.ceil(w/5),Math.ceil(h/3),g=>paint(brushLook(g)),point,
@@ -2001,10 +2105,10 @@
       });
       // Loose filament behind the top fold, with a second, shorter hook.
       plate('tail-return-upper',[0,-8,64,101],({fill,line})=>{
-        fill('M5 -4 C48 -5 65 46 54 73 Q49 83 38 87 Q64 69 54 36 Q43 4 5 -4Z',
+        fill('M5 -4 C46 0 65 41 54 73 Q48 85 36 87 Q62 69 53 36 Q41 5 5 -4Z',
           '#cec8c8',edge,.64);
-        line('M5 -5 C47 -5 61 11 54 43','#625761cc',.79);
-      },4.6*up+1.65*r.sinYaw-6.6*high);
+        line('M4 -5 C46 -3 61 11 50 47','#625761cc',.86);
+      },4.6*up+1.65*r.sinYaw-3.1*high);
       plate('tail-return-low',[-19,110,54,74],({fill,wash})=>{
         fill('M-14 114 C36 119 41 150 6 165 Q-8 172 -4 181 C-22 168 7 161 9 147 Q11 130 -14 114Z',
           wash(4,127,21,165,[[0,'#514953'],[.46,'#807880'],[1,'#b5aeb0']]),ink,.77);
@@ -2046,7 +2150,7 @@
         },2.8*up);
       }
       plate('tail-low',[-32,57,72,106],({fill,line,wash})=>{
-        fill('M-11 60 C-26 91 1 96 22 110 C41 123 36 144 12 157 C32 126 -8 131 -24 108 Q-40 86 -11 60Z',
+        fill('M-11 60 C-26 91 1 96 22 110 C41 123 36 144 12 157 C32 126 -10 131 -24 108 Q-40 86 -11 60Z',
           wash(-17,61,-4,151,[[0,'#939096'],[.26,'#b8b2b6'],[.55,'#d6cfce'],[.74,'#c9c1c3'],[1,'#736d78']]),ink,.93);
         fill('M-28 93 C-19 117 20 115 25 137 Q-3 120 -13 117 Q-27 107 -28 93Z','#f6eee85e');
         if(mint)fill('M-13 65 C-29 97 4 103 21 118 Q32 128 27 135 C21 115 -40 111 -13 65Z',
@@ -2054,6 +2158,7 @@
         line('M-18 79 C-22 106 23 109 27 131','#f7fff5ad',1.05);
         line('M-20 110 Q-14 119 11 125','#75697380',.65);
         line('M0 99 C42 113 42 137 22 151','#786c79ab',.73);
+        line('M-18 75 C-33 117 65 99 25 147','#625a64c4',.67);
       },0,true);
     }
 
