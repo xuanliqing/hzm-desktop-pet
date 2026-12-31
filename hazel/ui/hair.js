@@ -26,7 +26,7 @@
       ['temple-wing-west','鬓角 · 右外缘回钩','Hair_Side_Wing_R',
         'M76.1 358.7 C71.9 390 84.69 422.64 79.77 452.23 C65.79 484.96 40.98 524.52 40.94 556.98 '+
         'C40.44 576.72 44.4 592.4 58.9 596.42 L59.2 602 L53 605 L10 561 L26.8 503 C46 471 55 425 76.1 358.7Z',
-        -1,121,199,3.45,9.35,.73],
+        -1,121,199,3.45,10.45,.57],
       ['temple-wing-east','鬓角 · 左外缘回钩','Hair_Side_Wing_L',
         'M754 341 C751.21 386.4 755.1 428.08 761.34 441.69 C784.8 484.34 796.78 562.7 785.08 606.04 '+
         'C782.72 624.84 776.14 636.1 771.26 642.13 Q764.8 650.39 758.25 646.74 C757.71 650.11 762.98 652.19 766.73 651.94 L771.6 652.22 '+
@@ -1043,12 +1043,16 @@
       const point=(x,y)=>{
         const p=crownPoint(r,spec,x,y);
         const h=arSmoothstep((y-(wing?134:198))/(wing?88:81));
-        const sweep=wing?-7.2*lag+1.6-10*far:-(lining?4.2:5.1)*lag;
+        const sweep=wing?-7.2*lag-1.1-7.3*far:-(lining?4.2:5.1)*lag;
         const inner=lining?arSmoothstep((x-302)/32):0;
         // The lining starts its return before the longer silver tip.
         // Keep it just outside the tip once the cheek turns away.
         const reveal=lining?inner*(1.9+3.6*lag):.4;
-        const dx=h*(sweep+(wing?1.8*h*recoil:(lining?1.5:1)-7*angle-10*far+reveal*far));
+        const tuck=3.4*inner*(1-far)*(1-angle);
+        // The lip leaves the temple below the brow. Keep the upper
+        // section seated as the tip opens a gap beside the cheek.
+        const lip=wing?3.2*arSmoothstep((y-115)/38)*(1-arSmoothstep((y-165)/35))*(1-far)*(1-angle):0;
+        const dx=lip+h*(sweep+(wing?1.45*h*recoil:(lining?1.5:1)-7*angle-10*far+reveal*far-tuck));
         const dy=h*(wing?3-7*far+1.4*lag-1.8*recoil:(lining?-4:15)*angle+
           (lining?(-8+13*inner):6)*far-2.5*lag);
         p[0]+=dx*c-dy*s;p[1]+=dy*c+dx*s;
@@ -1060,9 +1064,9 @@
       if(wing){
         lookCut(id,[246,113,41,120],12,44,g=>{
           const {fill,wash}=brushLook(g);
-          fill('M283 115 C259 146 241 202 269 227 C246 198 264 150 283 115Z',
-            wash(250,130,267,227,[[0,'#aba6a9'],[.68,'#cdc8c8'],[1,'#8a818a']]),
-            wash(260,129,260,218,[[0,'#60545d00'],[.47,'#554e58'],[1,'#4c464e']]),.79);
+          fill('M283 115 C257 146 241 202 267 229 C245 200 271 148 283 115Z',
+            wash(250,130,267,229,[[0,'#aba6a9'],[.68,'#d3cdcd'],[1,'#ada8acd6']]),
+            wash(260,129,260,227,[[0,'#60545d00'],[.47,'#554e58'],[.87,'#4c464ee8'],[1,'#514a53a0']]),.68);
         },point,{receiver:true,shadow,compact:[6,22]});
       }else if(lining){
         lookCut(id,[259,152,96,137],22,43,g=>{
@@ -1077,7 +1081,7 @@
       }else{
         lookCut(id,[258,137,81,149],21,49,g=>{
           const {fill,line,wash}=brushLook(g);
-          const shape=fill('M272 139 C251 213 283 268 335 281 Q311 263 302 215 L304 154Z',
+          const shape=fill('M272 139 C253 213 288 266 334 281 Q309 259 302 215 L304 154Z',
             wash(268,150,312,276,[[0,'#c8c3c4'],[.54,'#c1bcbd'],[.82,'#c7c2c1'],[1,'#a39da1']]));
           g.save();g.clip(shape);
           fill('M268 174 C295 237 296 238 335 281 L331 179Z',
@@ -1085,7 +1089,7 @@
           fill('M265 183 Q270 254 318 273 Q271 248 265 183Z','#f7f3eb62');
           line('M274 206 Q280 252 325 276','#776f785b',.73);
           g.restore();
-          line('M272 139 C251 213 283 268 335 281 Q311 263 302 215',
+          line('M272 139 C253 213 288 266 334 281 Q309 259 302 215',
             wash(283,158,278,268,[[0,'#50495900'],[.47,'#504959d5'],[1,'#423944']]),.93);
         },point,{compact:[9,23]});
       }
@@ -1555,9 +1559,9 @@
       const point=(x,y)=>[root[0]+vx*y+vy*x,root[1]+vy*y-vx*x,1];
       lookCut('bob-mint-slip',[-2,-2,19,84],6,22,g=>{
         const {fill,wash}=brushLook(g);
-        fill('M0 0 C13 35 13 61 0 80 C18 62 16 25 0 0Z',
+        fill('M0 0 C13 35 13 61 0 80 C16 62 16 25 0 0Z',
           wash(0,19,0,80,[[0,'#817980'],[.75,'#ada7a9'],[1,'#c6c2bf']]),
-          wash(0,24,0,80,[[0,'#5a505600'],[.75,'#594e56b7'],[1,'#443b45']]),.8);
+          wash(0,24,0,80,[[0,'#5a505600'],[.75,'#594e56b7'],[1,'#443b45bd']]),.64);
       },point,{compact:[4,13]});
     }
 
@@ -1927,6 +1931,15 @@
       capDynamics.set(p.key,{key:p.key,side:1,frequency:14.8-.034*p.start+(p.order>0?.58:-.85),
         damping:p.order<0?.62:.68,x:0,v:0,tip:0,tipV:0});
     }
+    // Relative exposure to translation. The bound crown, the knot and
+    // the painted highlights stay on their parents. Existing per-layer
+    // springs also carry this motion to the numeric stage output.
+    for(const [key,loose] of Object.entries({
+      'temple-wing-west':1.24,'temple-wing-east':.84,'temple-return-east':1.05,'hem-west':.41,
+      'side-tip-west':.72,'wisp-east':.92,'wisp-west':.85,
+      'tail-upper':.19,'tail-low':.32,'tail-end':.71,
+      'tail-return-upper':1.18,'tail-return-low':.89
+    }))capDynamics.get(key).loose=loose;
 
     function buildSpiral(){
       const {x,y,w,h}=layerMeta.ponytail_left,W=w*DENSITY,H=h*DENSITY;
@@ -2081,6 +2094,10 @@
       const release=key=>layerMotion(key)*Math.tanh(capDynamics.get(key).tipV/3.8);
       const brake=release('tail-upper'),swing=release('tail-low');
       const trail=release('tail-return-upper'),flick=release('tail-end');
+      const wisp=carry('tail-return-upper');
+      // Preserve the full stroke when the lock reverses rapidly. The
+      // smaller displacement is visible as the two folds settle.
+      const settle=4.8*(wisp-high)*(1-arSmoothstep(Math.hypot(wisp,high,trail)/.53));
       const fold=16*Math.tanh((10*high+9*low-7*roll-10*brake)/16);
       const lower=14*Math.tanh((4*low-11*swing+3*roll)/14);
       const nod=arSmoothstep(-r.pitch/.68);
@@ -2115,7 +2132,7 @@
           // The loose end follows the first turn only. Carrying the
           // shoulder's bend into it makes an unwanted corner on a nod.
           const path=mix(mix(first,middle,bend),last,u);
-          const arc=first+2.7*high-6.5*trail+1.5*near;
+          const arc=first+2.7*high-6.5*trail+1.5*near-settle;
           const dx=t*slide+mix(t*path,arc,fibre)-free*9*flick+u*end*4.3;
           const rise=arSmoothstep((y-45)/40)*(1-arSmoothstep((y-89)/55));
           const dy=t*(1.5*up+nod*6.5-.2)+rise*shoulder*(1-fibre)
@@ -2131,17 +2148,17 @@
           wash(4,0,18,38,[[0,'#50454f'],[.6,'#797176'],[1,'#aea6a8']]),ink,.78);
       });
       // Loose filament behind the top fold, with a second, shorter hook.
-      plate('tail-return-upper',[0,-8,64,101],({fill,line})=>{
-        fill('M4 -4 C31 1 55 26 55 59 C55 77 48 85 34 89 C48 83 52 72 51 57 C50 24 31 6 4 -4Z',
-          '#cdc7c6',edge,.64);
-        line('M4 -5 C44 -4 55 14 51 41','#524852ec',.88);
+      plate('tail-return-upper',[0,-8,64,101],({fill,line,wash})=>{
+        fill('M4 -4 C31 1 55 26 55 59 C55 77 48 85 34 89 C48 83 53 73 52.6 57 C51 24 31 6 4 -4Z',
+          '#d6d0cfc9',wash(42,6,48,89,[[0,edge],[.7,'#514851df'],[1,'#554d5787']]),.61);
+        line('M4 -5 C44 -4 55 14 51 41',wash(30,0,50,41,[[0,edge],[1,'#524852a6']]),.76);
       },2.2*up+1.2*r.sinYaw-1.6*high);
       plate('tail-return-low',[-19,102,63,82],({fill,wash})=>{
-        fill('M-8 105 C20 113 59 119 30 142 C52 121 15 115 -8 105Z',
-          '#c4bec0',edge,.76);
+        fill('M-8 105 C20 113 59 119 30 142 C53 121 17 114 -8 105Z',
+          '#cac3c5dc',edge,.61);
         fill('M-14 114 C36 119 41 150 6 165 Q-8 172 -4 181 C-22 168 7 161 9 147 Q11 130 -14 114Z',
           wash(4,127,21,165,[[0,'#514953'],[.46,'#807880'],[1,'#b5aeb0']]),ink,.77);
-      },-2*roll+3.1*curlBack);
+      },-2*roll+3.1*curlBack-3*low);
       plate('tail-end',[-21,123,58,76],({fill,line,wash})=>{
         fill('M19 125 C41 145 19 157 4 168 Q-17 182 9 197 Q-34 183 -9 161 C5 151 21 144 19 125Z',
           wash(18,139,-2,181,[[0,'#726974'],[.44,'#aaa2a7'],[.85,'#d2cbca'],[1,'#c2bbbf']]),edge,.8);

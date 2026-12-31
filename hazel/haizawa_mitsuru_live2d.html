@@ -1913,6 +1913,7 @@ function createStudioHistory({shared, restore, warn}) {
     const phys = {
       ...Object.fromEntries(twinKeys.flatMap(k=>[[k,0],[k+'V',0]])),
       twinSupportHistory:null,
+      hairSupport:null,
       depthTarget: null,
       prevDepthZ: 0,
       rootAngle: 0, rootVel: 0,
@@ -2477,7 +2478,17 @@ function createStudioHistory({shared, restore, warn}) {
       syncSlidersUI();
     }
 
-    function stepPhysics(dt, blinkFactor, effAx = state.p.ParamAngleX, effAy = state.p.ParamAngleY, effAz = state.p.ParamAngleZ, pursuit = 0, present = true) {
+    function stepPhysics(dt, blinkFactor, effAx = state.p.ParamAngleX, effAy = state.p.ParamAngleY, effAz = state.p.ParamAngleZ, pursuit = 0, present = true, support = null) {
+      // A shoulder shift translates the tie even if there is no change
+      // in yaw. Only the change in support drives the springs. On a seek
+      // start at rest instead of turning the position into an impulse.
+      const last=phys.hairSupport;
+      const live=last&&dt>0&&dt<.15;
+      phys.hairSupport=support?{
+        x:support.x, y:support.y,
+        vx:live?32*Math.tanh((support.x-last.x)/(dt*32)):0,
+        vy:live?12*Math.tanh((support.y-last.y)/(dt*12)):0
+      }:null;
       // Substep the measured angular change as well as the springs. This
       // keeps the strand response comparable on 24, 30 and 60 Hz displays.
       const n = Math.max(1,Math.ceil(dt*120 - 1e-8));
@@ -4834,7 +4845,21 @@ function createStudioHistory({shared, restore, warn}) {
     // or changing the fit of the hats and the alternate hairstyles.
     function bobCrownRise(r,y){
       if(state.hairStyle!=='bob'||state.hat||state.catEars)return 0;
-      return (8.2+2.3*r.yaw*r.yaw)*(1-arSmoothstep((y-41)/112));
+      const lift=6.9*(1-.66*arSmoothstep(Math.abs(r.yaw)))*(1-.45*arSmoothstep(-r.pitch));
+      return (8.2+2.3*r.yaw*r.yaw+lift)*(1-arSmoothstep((y-41)/112));
+    }
+
+    // A rounded upper shell narrows back into the original ear and tie.
+    // Apply the same offset on both faces and on their orbit target, so
+    // the rim cannot breathe in and out as the front panels slide by.
+    function bobSpread(r,u,y){
+      if(y>=219||state.hairStyle!=='bob'||state.hat||state.catEars)return 0;
+      const side=arSmoothstep((Math.abs(u)-25)/71);
+      const height=1-arSmoothstep((y-95)/124);
+      const turn=arSmoothstep((Math.abs(r.yaw)-.19)/.65);
+      // Ease the exposed temple into the cherry side of the shell.
+      const rim=u>0?2.3*arSmoothstep((y-125)/26)*(1-arSmoothstep((y-151)/51)):0;
+      return Math.sign(u)*side*(height*(11.5-7.3*turn)+rim*(1-turn));
     }
 
     function hairVertex(r,x,y,front,swing=true) {
@@ -4942,7 +4967,7 @@ function createStudioHistory({shared, restore, warn}) {
       const round=front ? arSmoothstep((a-46)/45)
         *(1-arSmoothstep((y-125)/39))*(.59+2.57*(1-arSmoothstep((y-72)/42)))
         : templeArcInset(longitude,y);
-      const p=r.head(px+cx-Math.sign(u)*tangent*round,py+cy,light);
+      const p=r.head(px+cx+bobSpread(r,u,y)-Math.sign(u)*tangent*round,py+cy,light);
       return front&&swing?projectRollHair(r,p):p;
     }
 
@@ -5036,7 +5061,7 @@ function createStudioHistory({shared, restore, warn}) {
       const combined=mix(phys.backAngle,u<0?phys.sideRAngle:phys.sideLAngle,rear?.18:.55);
       const swing=arSmoothstep((y-121)/134)*Math.sin(RAD*combined)
         *(rear?22:25)*layerMotion(rear?'rear-base':u<0?'temple-west':'temple-east');
-      const aim=r.head(x+dx-swing,y+dy);
+      const aim=r.head(x+dx-swing+bobSpread(r,u,y),y+dy);
       if(!rear)projectRollHair(r,aim);
       // Resolve the tangent in skull coordinates so head tilt does not
       // turn a lateral adjustment into extra vertical travel.
@@ -5291,7 +5316,7 @@ function createStudioHistory({shared, restore, warn}) {
       const py=y+dy+cover-tuck-lift-hem+liningDrop+6.1*returnWest+pole*.84*round+vertical-bobCrownRise(r,y)
         +opened*contour*returnArc*(u>0?7.3:2.8)
         -arc*bound*(4.9+3.2*arSmoothstep((92-Math.abs(u))/52));
-      return orbitBob(r,x,y,r.head(px,py,domeColour(r,u,y)),true);
+      return orbitBob(r,x,y,r.head(px+bobSpread(r,u,y),py,domeColour(r,u,y)),true);
     }
 
     // Painted lighting lives on the shared UV sheet of the bob. Store only
@@ -6380,6 +6405,7 @@ function createStudioHistory({shared, restore, warn}) {
     function clearFringeMotion() {
       phys.rollInput=phys.rollBend=phys.rollBendV=phys.rollFree=phys.rollFreeV=0;
       phys.twinSupportHistory=null;
+      phys.hairSupport=null;
       for(const k of twinKeys)phys[k]=phys[k+'V']=0;
       for(const a of capDynamics.values())a.x=a.v=a.tip=a.tipV=0;
       for(const a of hairDynamics.values()) {
@@ -6477,6 +6503,7 @@ function createStudioHistory({shared, restore, warn}) {
       const yaw=ax/30;
       stepCrown(dt,vx,vy,vz+.43*lateral,az);
       stepRollLocks(dt,vz+lateral);
+      const support=state.hairStyle==='bob'?phys.hairSupport:null;
       for (const part of fringeLocks) {
         const a=hairDynamics.get(part.key);
         const f=part.frequency;
@@ -6484,7 +6511,8 @@ function createStudioHistory({shared, restore, warn}) {
         // Separate drag from changes of angular velocity. The latter
         // changes sign on braking, so a stopped head releases the tips
         // instead of drawing them slowly back along the incoming path.
-        const velocity=(vx*4.8+vz*3.4)*part.lag*(part.parent?.82:1);
+        const drift=support?(support.vx+.48*arm*support.vy)*(part.parent?3.1:1.35):0;
+        const velocity=(vx*4.8+vz*3.4+drift)*part.lag*(part.parent?.82:1);
         const blend=-Math.expm1(-f*.86*dt);
         const transient=(velocity-a.drive)*blend/(dt*f*.86);
         a.drive+=blend*(velocity-a.drive);
@@ -6505,7 +6533,8 @@ function createStudioHistory({shared, restore, warn}) {
         const up=(ay*.041-.13*Math.abs(a.tip-a.root))*gain;
         // A thin offshoot already inherits pitch from its parent. Give
         // it less travel but a slightly quicker release than the main bang.
-        const pitchDrive=part.parent?2.16*vy+2.2*nod:2.85*vy+1.8*nod;
+        const pitchDrive=(part.parent?2.16*vy+2.2*nod:2.85*vy+1.8*nod)
+          -(support?.vy??0)*(part.parent?3.2:1.9);
         a.liftV+=((up-a.lift)*liftF*liftF-1.26*liftF*a.liftV
                    +(pitchDrive+arm*.095*vx)*gain)*dt;
         a.lift+=a.liftV*dt;
@@ -6821,9 +6850,9 @@ function createStudioHistory({shared, restore, warn}) {
             Math.tanh((a.tip-a.root)*.22);
           lookCut('fringe-fine-arc',[160,104,38,70],9,22,g=>{
             const {fill,wash}=brushLook(g);
-            const colour=wash(164,108,184,172,[[0,'#89808700'],[.42,'#6f666b64'],[1,'#655962a6']]);
-            fill('M164 108 C166 137 177 155 191 170 Q196 159 192 134 Q195 156 191 168 Q168 144 164 108Z',
-              '#cbc6c4ae',colour,.47);
+            const colour=wash(164,108,184,172,[[0,'#89808700'],[.42,'#6f666b6b'],[1,'#6559628e']]);
+            fill('M164 108 C166 137 177 155 191 170 Q196 159 192 134 Q195 157 191 168.9 Q167 143 164 108Z',
+              '#d6d0cda2',colour,.41);
           },(u,v)=>{
             const tip=arSmoothstep((v-122)/50);
             return fringePoint(r,parent,x+u+tip*(3.6*drift+.6*r.yaw),y+v-tip*(.45+1.5*r.pitch));
@@ -6981,6 +7010,10 @@ function createStudioHistory({shared, restore, warn}) {
     // the same material point. No screen-space translation is accumulated.
     const capDynamics=new Map();
     function stepCrown(dt,vx,vy,vz,az){
+      const support=state.hairStyle==='bob'?phys.hairSupport:null;
+      // Give a slight turn more leverage on loose ends. Roll off the
+      // correction on fast turns, where the existing swing is sufficient.
+      const fineTurn=.009*vx/(1+(vx/18)**2);
       for(const a of capDynamics.values()){
         const w=a.frequency,k=a.damping;
         const hanging=lockCurves.has(a.key);
@@ -6988,7 +7021,9 @@ function createStudioHistory({shared, restore, warn}) {
         // comes from the projected head, including the body's tilt.
         const settle=hanging?0:az*.043;
         const drive=hanging?vx*.0091+vz*.0107:vx*.0095+vz*.0068;
-        const target=(settle+drive*(1-.09*a.side)+vy*.0014*a.side)*state.physGain;
+        const extra=support&&a.loose?
+          a.loose*(fineTurn+.006*support.vx+.017*support.vy*a.side):0;
+        const target=(settle+drive*(1-.09*a.side)+vy*.0014*a.side+extra)*state.physGain;
         a.v+=((target-a.x)*w*w-2*k*w*a.v)*dt;
         a.x+=a.v*dt;
         // The second hinge is carried by the first one. Give the tips
@@ -7030,7 +7065,9 @@ function createStudioHistory({shared, restore, warn}) {
       // The cherry-side return wraps in front of the backing. Lower
       // the end into its pocket instead of racing up the outer contour.
       const wrap=west?0:1.81*near*reach;
-      const px=CX+side*(across+travel-seat-tuck-slide-bevel-wrap);
+      const bow=!west&&state.hairStyle==='bob'&&!state.hat&&!state.catEars
+        ?2.6*arSmoothstep((y-111)/29)*(1-arSmoothstep((y-140)/43))*(1-far)*(1-near):0;
+      const px=CX+side*(across+travel-seat-tuck-slide-bevel-wrap+bow);
       const py=y-lift-far*reach*(west?4.8:8.24)+drop;
       const p=crownPoint(r,capTuning.get(west?'temple-west':'temple-east'),px,py);
       return drapeLock(r,key,x,y,p);
@@ -7477,7 +7514,7 @@ function createStudioHistory({shared, restore, warn}) {
       ['temple-wing-west','鬓角 · 右外缘回钩','Hair_Side_Wing_R',
         'M76.1 358.7 C71.9 390 84.69 422.64 79.77 452.23 C65.79 484.96 40.98 524.52 40.94 556.98 '+
         'C40.44 576.72 44.4 592.4 58.9 596.42 L59.2 602 L53 605 L10 561 L26.8 503 C46 471 55 425 76.1 358.7Z',
-        -1,121,199,3.45,9.35,.73],
+        -1,121,199,3.45,10.45,.57],
       ['temple-wing-east','鬓角 · 左外缘回钩','Hair_Side_Wing_L',
         'M754 341 C751.21 386.4 755.1 428.08 761.34 441.69 C784.8 484.34 796.78 562.7 785.08 606.04 '+
         'C782.72 624.84 776.14 636.1 771.26 642.13 Q764.8 650.39 758.25 646.74 C757.71 650.11 762.98 652.19 766.73 651.94 L771.6 652.22 '+
@@ -8494,12 +8531,16 @@ function createStudioHistory({shared, restore, warn}) {
       const point=(x,y)=>{
         const p=crownPoint(r,spec,x,y);
         const h=arSmoothstep((y-(wing?134:198))/(wing?88:81));
-        const sweep=wing?-7.2*lag+1.6-10*far:-(lining?4.2:5.1)*lag;
+        const sweep=wing?-7.2*lag-1.1-7.3*far:-(lining?4.2:5.1)*lag;
         const inner=lining?arSmoothstep((x-302)/32):0;
         // The lining starts its return before the longer silver tip.
         // Keep it just outside the tip once the cheek turns away.
         const reveal=lining?inner*(1.9+3.6*lag):.4;
-        const dx=h*(sweep+(wing?1.8*h*recoil:(lining?1.5:1)-7*angle-10*far+reveal*far));
+        const tuck=3.4*inner*(1-far)*(1-angle);
+        // The lip leaves the temple below the brow. Keep the upper
+        // section seated as the tip opens a gap beside the cheek.
+        const lip=wing?3.2*arSmoothstep((y-115)/38)*(1-arSmoothstep((y-165)/35))*(1-far)*(1-angle):0;
+        const dx=lip+h*(sweep+(wing?1.45*h*recoil:(lining?1.5:1)-7*angle-10*far+reveal*far-tuck));
         const dy=h*(wing?3-7*far+1.4*lag-1.8*recoil:(lining?-4:15)*angle+
           (lining?(-8+13*inner):6)*far-2.5*lag);
         p[0]+=dx*c-dy*s;p[1]+=dy*c+dx*s;
@@ -8511,9 +8552,9 @@ function createStudioHistory({shared, restore, warn}) {
       if(wing){
         lookCut(id,[246,113,41,120],12,44,g=>{
           const {fill,wash}=brushLook(g);
-          fill('M283 115 C259 146 241 202 269 227 C246 198 264 150 283 115Z',
-            wash(250,130,267,227,[[0,'#aba6a9'],[.68,'#cdc8c8'],[1,'#8a818a']]),
-            wash(260,129,260,218,[[0,'#60545d00'],[.47,'#554e58'],[1,'#4c464e']]),.79);
+          fill('M283 115 C257 146 241 202 267 229 C245 200 271 148 283 115Z',
+            wash(250,130,267,229,[[0,'#aba6a9'],[.68,'#d3cdcd'],[1,'#ada8acd6']]),
+            wash(260,129,260,227,[[0,'#60545d00'],[.47,'#554e58'],[.87,'#4c464ee8'],[1,'#514a53a0']]),.68);
         },point,{receiver:true,shadow,compact:[6,22]});
       }else if(lining){
         lookCut(id,[259,152,96,137],22,43,g=>{
@@ -8528,7 +8569,7 @@ function createStudioHistory({shared, restore, warn}) {
       }else{
         lookCut(id,[258,137,81,149],21,49,g=>{
           const {fill,line,wash}=brushLook(g);
-          const shape=fill('M272 139 C251 213 283 268 335 281 Q311 263 302 215 L304 154Z',
+          const shape=fill('M272 139 C253 213 288 266 334 281 Q309 259 302 215 L304 154Z',
             wash(268,150,312,276,[[0,'#c8c3c4'],[.54,'#c1bcbd'],[.82,'#c7c2c1'],[1,'#a39da1']]));
           g.save();g.clip(shape);
           fill('M268 174 C295 237 296 238 335 281 L331 179Z',
@@ -8536,7 +8577,7 @@ function createStudioHistory({shared, restore, warn}) {
           fill('M265 183 Q270 254 318 273 Q271 248 265 183Z','#f7f3eb62');
           line('M274 206 Q280 252 325 276','#776f785b',.73);
           g.restore();
-          line('M272 139 C251 213 283 268 335 281 Q311 263 302 215',
+          line('M272 139 C253 213 288 266 334 281 Q309 259 302 215',
             wash(283,158,278,268,[[0,'#50495900'],[.47,'#504959d5'],[1,'#423944']]),.93);
         },point,{compact:[9,23]});
       }
@@ -9006,9 +9047,9 @@ function createStudioHistory({shared, restore, warn}) {
       const point=(x,y)=>[root[0]+vx*y+vy*x,root[1]+vy*y-vx*x,1];
       lookCut('bob-mint-slip',[-2,-2,19,84],6,22,g=>{
         const {fill,wash}=brushLook(g);
-        fill('M0 0 C13 35 13 61 0 80 C18 62 16 25 0 0Z',
+        fill('M0 0 C13 35 13 61 0 80 C16 62 16 25 0 0Z',
           wash(0,19,0,80,[[0,'#817980'],[.75,'#ada7a9'],[1,'#c6c2bf']]),
-          wash(0,24,0,80,[[0,'#5a505600'],[.75,'#594e56b7'],[1,'#443b45']]),.8);
+          wash(0,24,0,80,[[0,'#5a505600'],[.75,'#594e56b7'],[1,'#443b45bd']]),.64);
       },point,{compact:[4,13]});
     }
 
@@ -9378,6 +9419,15 @@ function createStudioHistory({shared, restore, warn}) {
       capDynamics.set(p.key,{key:p.key,side:1,frequency:14.8-.034*p.start+(p.order>0?.58:-.85),
         damping:p.order<0?.62:.68,x:0,v:0,tip:0,tipV:0});
     }
+    // Relative exposure to translation. The bound crown, the knot and
+    // the painted highlights stay on their parents. Existing per-layer
+    // springs also carry this motion to the numeric stage output.
+    for(const [key,loose] of Object.entries({
+      'temple-wing-west':1.24,'temple-wing-east':.84,'temple-return-east':1.05,'hem-west':.41,
+      'side-tip-west':.72,'wisp-east':.92,'wisp-west':.85,
+      'tail-upper':.19,'tail-low':.32,'tail-end':.71,
+      'tail-return-upper':1.18,'tail-return-low':.89
+    }))capDynamics.get(key).loose=loose;
 
     function buildSpiral(){
       const {x,y,w,h}=layerMeta.ponytail_left,W=w*DENSITY,H=h*DENSITY;
@@ -9532,6 +9582,10 @@ function createStudioHistory({shared, restore, warn}) {
       const release=key=>layerMotion(key)*Math.tanh(capDynamics.get(key).tipV/3.8);
       const brake=release('tail-upper'),swing=release('tail-low');
       const trail=release('tail-return-upper'),flick=release('tail-end');
+      const wisp=carry('tail-return-upper');
+      // Preserve the full stroke when the lock reverses rapidly. The
+      // smaller displacement is visible as the two folds settle.
+      const settle=4.8*(wisp-high)*(1-arSmoothstep(Math.hypot(wisp,high,trail)/.53));
       const fold=16*Math.tanh((10*high+9*low-7*roll-10*brake)/16);
       const lower=14*Math.tanh((4*low-11*swing+3*roll)/14);
       const nod=arSmoothstep(-r.pitch/.68);
@@ -9566,7 +9620,7 @@ function createStudioHistory({shared, restore, warn}) {
           // The loose end follows the first turn only. Carrying the
           // shoulder's bend into it makes an unwanted corner on a nod.
           const path=mix(mix(first,middle,bend),last,u);
-          const arc=first+2.7*high-6.5*trail+1.5*near;
+          const arc=first+2.7*high-6.5*trail+1.5*near-settle;
           const dx=t*slide+mix(t*path,arc,fibre)-free*9*flick+u*end*4.3;
           const rise=arSmoothstep((y-45)/40)*(1-arSmoothstep((y-89)/55));
           const dy=t*(1.5*up+nod*6.5-.2)+rise*shoulder*(1-fibre)
@@ -9582,17 +9636,17 @@ function createStudioHistory({shared, restore, warn}) {
           wash(4,0,18,38,[[0,'#50454f'],[.6,'#797176'],[1,'#aea6a8']]),ink,.78);
       });
       // Loose filament behind the top fold, with a second, shorter hook.
-      plate('tail-return-upper',[0,-8,64,101],({fill,line})=>{
-        fill('M4 -4 C31 1 55 26 55 59 C55 77 48 85 34 89 C48 83 52 72 51 57 C50 24 31 6 4 -4Z',
-          '#cdc7c6',edge,.64);
-        line('M4 -5 C44 -4 55 14 51 41','#524852ec',.88);
+      plate('tail-return-upper',[0,-8,64,101],({fill,line,wash})=>{
+        fill('M4 -4 C31 1 55 26 55 59 C55 77 48 85 34 89 C48 83 53 73 52.6 57 C51 24 31 6 4 -4Z',
+          '#d6d0cfc9',wash(42,6,48,89,[[0,edge],[.7,'#514851df'],[1,'#554d5787']]),.61);
+        line('M4 -5 C44 -4 55 14 51 41',wash(30,0,50,41,[[0,edge],[1,'#524852a6']]),.76);
       },2.2*up+1.2*r.sinYaw-1.6*high);
       plate('tail-return-low',[-19,102,63,82],({fill,wash})=>{
-        fill('M-8 105 C20 113 59 119 30 142 C52 121 15 115 -8 105Z',
-          '#c4bec0',edge,.76);
+        fill('M-8 105 C20 113 59 119 30 142 C53 121 17 114 -8 105Z',
+          '#cac3c5dc',edge,.61);
         fill('M-14 114 C36 119 41 150 6 165 Q-8 172 -4 181 C-22 168 7 161 9 147 Q11 130 -14 114Z',
           wash(4,127,21,165,[[0,'#514953'],[.46,'#807880'],[1,'#b5aeb0']]),ink,.77);
-      },-2*roll+3.1*curlBack);
+      },-2*roll+3.1*curlBack-3*low);
       plate('tail-end',[-21,123,58,76],({fill,line,wash})=>{
         fill('M19 125 C41 145 19 157 4 168 Q-17 182 9 197 Q-34 183 -9 161 C5 151 21 144 19 125Z',
           wash(18,139,-2,181,[[0,'#726974'],[.44,'#aaa2a7'],[.85,'#d2cbca'],[1,'#c2bbbf']]),edge,.8);
@@ -13939,7 +13993,13 @@ function createStudioHistory({shared, restore, warn}) {
       const az = arClamp(p.ParamAngleZ + swayHeadZ + poseRoll + (locked?0:lr.leanRollDeg),-30,30);
       const bx = arClamp(p.ParamBodyAngleX + swayBodyX*.25,-10,10);
       if (doStepPhysics) {
-        stepPhysics(dt,blinkFactor,ax,ay,az,pursuit,present);
+        // Track the translation of the neck independently of head turns.
+        // Use the same shoulder, breath and hip inputs as evaluateRig.
+        const support={
+          x:swayBodyX+1.34*bx+5.38*(p.ParamBodyAngleZ+swayBodyZ),
+          y:swayDipY+.48*swayNeckY+2.33*breathPhase-.72*p.ParamBodyAngleY
+        };
+        stepPhysics(dt,blinkFactor,ax,ay,az,pursuit,present,support);
         if (state.chart && present) drawPhysicsChart();
       }
       state.jaw = mouthOpen;

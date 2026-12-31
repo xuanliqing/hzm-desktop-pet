@@ -226,6 +226,43 @@ function check() {
     for(let j=0;j<rest.length;j++)assert.ok(
       Math.hypot(...settled[j].map((a,k)=>a-rest[j][k]))<.01,'hair drift at '+fps);
   }
+  // Only the unadorned bob needs the wider crown. Keep the forehead
+  // parting and the lower seam on their original projections.
+  const frontBob=pose(0,0,0), turnedBob=pose(25,0,0);
+  assert.equal(bobSpread(frontBob,0,110),0);
+  assert.equal(bobSpread(frontBob,100,219),0);
+  assert.ok(bobSpread(frontBob,-100,110)<-9);
+  assert.ok(bobSpread(frontBob,100,110)>bobSpread(turnedBob,100,110));
+  for(const key of ['hat','catEars','hairStyle']){
+    const previous=state[key];
+    state[key]=key==='hairStyle'?'long':true;
+    assert.equal(bobSpread(frontBob,100,110),0);
+    assert.equal(bobCrownRise(frontBob,55),0);
+    state[key]=previous;
+  }
+  // Shoulder motion at fixed head angles should move a loose tip more
+  // than the heavy hem. A cut, a reset or a steady pose creates no gust.
+  const hook=capDynamics.get('temple-wing-west'),hem=capDynamics.get('hem-west');
+  const shift=(fps,vertical)=>{
+    clearFringeMotion();
+    const drive=(d,dt=1/fps)=>stepPhysics(dt,1,-20,-8,0,0,false,
+      {x:18+(vertical?0:d),y:vertical?d:0});
+    drive(0);
+    assert.equal(hook.tip,0);
+    for(let i=1;i<=fps/2;i++)drive(8*i/fps);
+    const tip=hook.tip;
+    assert.ok(Math.abs(tip)>.02 && Math.abs(tip)>1.4*Math.abs(hem.tip),'rigid layers');
+    for(let i=0;i<3*fps;i++)drive(4);
+    assert.ok(Math.abs(hook.tip)<.001 && Math.abs(strand.tip)<.001,'motion at rest');
+    drive(-12,.25);
+    assert.ok(Math.abs(hook.tip)<.001,'impulse after pause');
+    return tip;
+  };
+  for(const vertical of [false,true]){
+    const tip=shift(120,vertical);
+    for(const fps of [30,60])assert.ok(Math.abs(shift(fps,vertical)-tip)<.001);
+  }
+  clearFringeMotion();
   state.layerVisible['tail-mint']=state.layerVisible['tail-low']=false;
   plates.clear(); renderOrnament(pose(0,0,0),true);
   assert.ok(plates.has('wave-tail-upper') && !plates.has('wave-tail-low'));

@@ -105,7 +105,17 @@
       syncSlidersUI();
     }
 
-    function stepPhysics(dt, blinkFactor, effAx = state.p.ParamAngleX, effAy = state.p.ParamAngleY, effAz = state.p.ParamAngleZ, pursuit = 0, present = true) {
+    function stepPhysics(dt, blinkFactor, effAx = state.p.ParamAngleX, effAy = state.p.ParamAngleY, effAz = state.p.ParamAngleZ, pursuit = 0, present = true, support = null) {
+      // A shoulder shift translates the tie even if there is no change
+      // in yaw. Only the change in support drives the springs. On a seek
+      // start at rest instead of turning the position into an impulse.
+      const last=phys.hairSupport;
+      const live=last&&dt>0&&dt<.15;
+      phys.hairSupport=support?{
+        x:support.x, y:support.y,
+        vx:live?32*Math.tanh((support.x-last.x)/(dt*32)):0,
+        vy:live?12*Math.tanh((support.y-last.y)/(dt*12)):0
+      }:null;
       // Substep the measured angular change as well as the springs. This
       // keeps the strand response comparable on 24, 30 and 60 Hz displays.
       const n = Math.max(1,Math.ceil(dt*120 - 1e-8));

@@ -680,7 +680,21 @@
     // or changing the fit of the hats and the alternate hairstyles.
     function bobCrownRise(r,y){
       if(state.hairStyle!=='bob'||state.hat||state.catEars)return 0;
-      return (8.2+2.3*r.yaw*r.yaw)*(1-arSmoothstep((y-41)/112));
+      const lift=6.9*(1-.66*arSmoothstep(Math.abs(r.yaw)))*(1-.45*arSmoothstep(-r.pitch));
+      return (8.2+2.3*r.yaw*r.yaw+lift)*(1-arSmoothstep((y-41)/112));
+    }
+
+    // A rounded upper shell narrows back into the original ear and tie.
+    // Apply the same offset on both faces and on their orbit target, so
+    // the rim cannot breathe in and out as the front panels slide by.
+    function bobSpread(r,u,y){
+      if(y>=219||state.hairStyle!=='bob'||state.hat||state.catEars)return 0;
+      const side=arSmoothstep((Math.abs(u)-25)/71);
+      const height=1-arSmoothstep((y-95)/124);
+      const turn=arSmoothstep((Math.abs(r.yaw)-.19)/.65);
+      // Ease the exposed temple into the cherry side of the shell.
+      const rim=u>0?2.3*arSmoothstep((y-125)/26)*(1-arSmoothstep((y-151)/51)):0;
+      return Math.sign(u)*side*(height*(11.5-7.3*turn)+rim*(1-turn));
     }
 
     function hairVertex(r,x,y,front,swing=true) {
@@ -788,7 +802,7 @@
       const round=front ? arSmoothstep((a-46)/45)
         *(1-arSmoothstep((y-125)/39))*(.59+2.57*(1-arSmoothstep((y-72)/42)))
         : templeArcInset(longitude,y);
-      const p=r.head(px+cx-Math.sign(u)*tangent*round,py+cy,light);
+      const p=r.head(px+cx+bobSpread(r,u,y)-Math.sign(u)*tangent*round,py+cy,light);
       return front&&swing?projectRollHair(r,p):p;
     }
 
@@ -882,7 +896,7 @@
       const combined=mix(phys.backAngle,u<0?phys.sideRAngle:phys.sideLAngle,rear?.18:.55);
       const swing=arSmoothstep((y-121)/134)*Math.sin(RAD*combined)
         *(rear?22:25)*layerMotion(rear?'rear-base':u<0?'temple-west':'temple-east');
-      const aim=r.head(x+dx-swing,y+dy);
+      const aim=r.head(x+dx-swing+bobSpread(r,u,y),y+dy);
       if(!rear)projectRollHair(r,aim);
       // Resolve the tangent in skull coordinates so head tilt does not
       // turn a lateral adjustment into extra vertical travel.
@@ -1137,7 +1151,7 @@
       const py=y+dy+cover-tuck-lift-hem+liningDrop+6.1*returnWest+pole*.84*round+vertical-bobCrownRise(r,y)
         +opened*contour*returnArc*(u>0?7.3:2.8)
         -arc*bound*(4.9+3.2*arSmoothstep((92-Math.abs(u))/52));
-      return orbitBob(r,x,y,r.head(px,py,domeColour(r,u,y)),true);
+      return orbitBob(r,x,y,r.head(px+bobSpread(r,u,y),py,domeColour(r,u,y)),true);
     }
 
     // Painted lighting lives on the shared UV sheet of the bob. Store only

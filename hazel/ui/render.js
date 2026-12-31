@@ -314,7 +314,13 @@
       const az = arClamp(p.ParamAngleZ + swayHeadZ + poseRoll + (locked?0:lr.leanRollDeg),-30,30);
       const bx = arClamp(p.ParamBodyAngleX + swayBodyX*.25,-10,10);
       if (doStepPhysics) {
-        stepPhysics(dt,blinkFactor,ax,ay,az,pursuit,present);
+        // Track the translation of the neck independently of head turns.
+        // Use the same shoulder, breath and hip inputs as evaluateRig.
+        const support={
+          x:swayBodyX+1.34*bx+5.38*(p.ParamBodyAngleZ+swayBodyZ),
+          y:swayDipY+.48*swayNeckY+2.33*breathPhase-.72*p.ParamBodyAngleY
+        };
+        stepPhysics(dt,blinkFactor,ax,ay,az,pursuit,present,support);
         if (state.chart && present) drawPhysicsChart();
       }
       state.jaw = mouthOpen;

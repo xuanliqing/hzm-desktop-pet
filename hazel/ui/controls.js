@@ -124,6 +124,7 @@
     const phys = {
       ...Object.fromEntries(twinKeys.flatMap(k=>[[k,0],[k+'V',0]])),
       twinSupportHistory:null,
+      hairSupport:null,
       depthTarget: null,
       prevDepthZ: 0,
       rootAngle: 0, rootVel: 0,

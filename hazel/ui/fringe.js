@@ -11,6 +11,7 @@
     function clearFringeMotion() {
       phys.rollInput=phys.rollBend=phys.rollBendV=phys.rollFree=phys.rollFreeV=0;
       phys.twinSupportHistory=null;
+      phys.hairSupport=null;
       for(const k of twinKeys)phys[k]=phys[k+'V']=0;
       for(const a of capDynamics.values())a.x=a.v=a.tip=a.tipV=0;
       for(const a of hairDynamics.values()) {
@@ -108,6 +109,7 @@
       const yaw=ax/30;
       stepCrown(dt,vx,vy,vz+.43*lateral,az);
       stepRollLocks(dt,vz+lateral);
+      const support=state.hairStyle==='bob'?phys.hairSupport:null;
       for (const part of fringeLocks) {
         const a=hairDynamics.get(part.key);
         const f=part.frequency;
@@ -115,7 +117,8 @@
         // Separate drag from changes of angular velocity. The latter
         // changes sign on braking, so a stopped head releases the tips
         // instead of drawing them slowly back along the incoming path.
-        const velocity=(vx*4.8+vz*3.4)*part.lag*(part.parent?.82:1);
+        const drift=support?(support.vx+.48*arm*support.vy)*(part.parent?3.1:1.35):0;
+        const velocity=(vx*4.8+vz*3.4+drift)*part.lag*(part.parent?.82:1);
         const blend=-Math.expm1(-f*.86*dt);
         const transient=(velocity-a.drive)*blend/(dt*f*.86);
         a.drive+=blend*(velocity-a.drive);
@@ -136,7 +139,8 @@
         const up=(ay*.041-.13*Math.abs(a.tip-a.root))*gain;
         // A thin offshoot already inherits pitch from its parent. Give
         // it less travel but a slightly quicker release than the main bang.
-        const pitchDrive=part.parent?2.16*vy+2.2*nod:2.85*vy+1.8*nod;
+        const pitchDrive=(part.parent?2.16*vy+2.2*nod:2.85*vy+1.8*nod)
+          -(support?.vy??0)*(part.parent?3.2:1.9);
         a.liftV+=((up-a.lift)*liftF*liftF-1.26*liftF*a.liftV
                    +(pitchDrive+arm*.095*vx)*gain)*dt;
         a.lift+=a.liftV*dt;
@@ -452,9 +456,9 @@
             Math.tanh((a.tip-a.root)*.22);
           lookCut('fringe-fine-arc',[160,104,38,70],9,22,g=>{
             const {fill,wash}=brushLook(g);
-            const colour=wash(164,108,184,172,[[0,'#89808700'],[.42,'#6f666b64'],[1,'#655962a6']]);
-            fill('M164 108 C166 137 177 155 191 170 Q196 159 192 134 Q195 156 191 168 Q168 144 164 108Z',
-              '#cbc6c4ae',colour,.47);
+            const colour=wash(164,108,184,172,[[0,'#89808700'],[.42,'#6f666b6b'],[1,'#6559628e']]);
+            fill('M164 108 C166 137 177 155 191 170 Q196 159 192 134 Q195 157 191 168.9 Q167 143 164 108Z',
+              '#d6d0cda2',colour,.41);
           },(u,v)=>{
             const tip=arSmoothstep((v-122)/50);
             return fringePoint(r,parent,x+u+tip*(3.6*drift+.6*r.yaw),y+v-tip*(.45+1.5*r.pitch));
@@ -612,6 +616,10 @@
     // the same material point. No screen-space translation is accumulated.
     const capDynamics=new Map();
     function stepCrown(dt,vx,vy,vz,az){
+      const support=state.hairStyle==='bob'?phys.hairSupport:null;
+      // Give a slight turn more leverage on loose ends. Roll off the
+      // correction on fast turns, where the existing swing is sufficient.
+      const fineTurn=.009*vx/(1+(vx/18)**2);
       for(const a of capDynamics.values()){
         const w=a.frequency,k=a.damping;
         const hanging=lockCurves.has(a.key);
@@ -619,7 +627,9 @@
         // comes from the projected head, including the body's tilt.
         const settle=hanging?0:az*.043;
         const drive=hanging?vx*.0091+vz*.0107:vx*.0095+vz*.0068;
-        const target=(settle+drive*(1-.09*a.side)+vy*.0014*a.side)*state.physGain;
+        const extra=support&&a.loose?
+          a.loose*(fineTurn+.006*support.vx+.017*support.vy*a.side):0;
+        const target=(settle+drive*(1-.09*a.side)+vy*.0014*a.side+extra)*state.physGain;
         a.v+=((target-a.x)*w*w-2*k*w*a.v)*dt;
         a.x+=a.v*dt;
         // The second hinge is carried by the first one. Give the tips
@@ -661,7 +671,9 @@
       // The cherry-side return wraps in front of the backing. Lower
       // the end into its pocket instead of racing up the outer contour.
       const wrap=west?0:1.81*near*reach;
-      const px=CX+side*(across+travel-seat-tuck-slide-bevel-wrap);
+      const bow=!west&&state.hairStyle==='bob'&&!state.hat&&!state.catEars
+        ?2.6*arSmoothstep((y-111)/29)*(1-arSmoothstep((y-140)/43))*(1-far)*(1-near):0;
+      const px=CX+side*(across+travel-seat-tuck-slide-bevel-wrap+bow);
       const py=y-lift-far*reach*(west?4.8:8.24)+drop;
       const p=crownPoint(r,capTuning.get(west?'temple-west':'temple-east'),px,py);
       return drapeLock(r,key,x,y,p);
