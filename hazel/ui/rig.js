@@ -74,7 +74,8 @@
       const headX = CX + neckX;
       // Seat the skull lower on the neck without dragging the collar
       // down with it. A forward lean already enlarges the lower face.
-      const seat=(7.25-5.6*arSmoothstep(dz))*(1-.38*arSmoothstep(-pitch));
+      const seat=(7.25-5.6*arSmoothstep(dz))*(1-.38*arSmoothstep(-pitch))
+        +3.2*arSmoothstep((Math.abs(bank)-.12)/.30)*(1-arSmoothstep(dz));
       const headY = PIVOT_Y + neckY + seat;
       const absolute = state.exporting || (state.poseLock && !state.routine && !state.stressActive);
       const headRotation = (az + (absolute ? 0 : .4 * torsoRoll)) * RAD;
@@ -421,7 +422,7 @@
       // painted on the face. It turns in below the eye, out over the
       // cheek, then leaves the surface before the corner of the mouth.
       const round=cheekArc*fullness*(2.26+5.6*turn)*(1-.4*state.p.ParamPuff)*(1-.14*r.pitch*r.pitch);
-      const temple=turn*cheekArc*(1-arSmoothstep((y-202)/24))*arSmoothstep((y-150)/43);
+      const temple=turn*cheekArc*(1-arSmoothstep((y-206)/31))*arSmoothstep((y-150)/43);
       const lift=Math.max(0,r.pitch);
       const bow=Math.max(0,-r.pitch);
       const arc=arSmoothstep((y-243)/43);
@@ -435,19 +436,24 @@
       const angle=arSmoothstep((width-31)/26);
       const mandible=r.yaw*turn*angle*(1-front)*3.2*Math.exp(-(((y-244)/16.34)**2));
       const chinLead=(4.5-2.4*turn)*r.yaw*arc*(1-arSmoothstep(width/60));
-      // Lengthen the visible underside on the near side. Let the
-      // opposite cheek flow under the mouth before meeting the chin.
-      const taper=turn*arc*(4.1+3.9*front*arSmoothstep(width/38)-1.62*cheekArc);
+      // Roll the near jaw up towards the ear, keeping the chin at the
+      // end of the centre line. A bow foreshortens this arc further.
+      const taper=turn*arc*(4.1+(.5-2*bow)*front*arSmoothstep(width/38)-1.62*cheekArc);
       const jawTurn=turn*arSmoothstep((y-226)/41)*arSmoothstep(width/46);
-      const underside=r.yaw*turn*Math.tanh(u/16)*arSmoothstep((y-263)/21)*2.19;
+      const underside=r.yaw*turn*Math.tanh(u/16)*arSmoothstep((y-263)/21)*(.3+bow);
       // Keep the chin anchor, but roll the underside onto the cheek
       // before the jaw reaches it. The neck shadow uses the same curve.
       const cheekPad=arSmoothstep((y-217)/39)*(1-arSmoothstep((y-256)/32));
       const jawPad=arSmoothstep((y-236)/34)*arSmoothstep(width/28)*(1-arSmoothstep((width-46)/31));
+      const profile=arSmoothstep(Math.abs(r.yaw)/.74);
+      const jawRise=mix(1.72,.55-1.4*front,profile)+4.4*bow*turn*(1-front);
+      // The jaw leaves the meridian sooner than the rounded cheek
+      // above it. Preserve the foreshortened width on a downward turn.
+      const recede=profile*arSmoothstep(u*r.yaw/29)*(1-arSmoothstep(bow/.58));
       return [CX+px+hollow+hook+chinLead-1.13*r.yaw*curve+mandible
           +Math.tanh(u/46)*cheekPad*(1.7+1.45*cheekArc)
-          +Math.sign(u)*(round+4.3*temple+jawTurn*(8.6*front-2.45*cheekArc)),
-        186+py-2.47*lower*turn+mass+below+corner-underside+taper+1.72*jawPad];
+          +Math.sign(u)*(round+10.8*temple+jawTurn*(8.6*front-2.45*cheekArc)),
+        186+py-2.47*lower*turn+mass+below+corner-underside+taper+(jawRise-1.6*recede)*jawPad];
     }
 
     function earLocal(r,side,x,y) {
@@ -468,7 +474,9 @@
       // back of the head clears it on a downward turn.
       const tuck=side<0?near*near*(1-1.33*arSmoothstep(-r.pitch/.82)):0;
       const reveal=side>0?arSmoothstep(near/.93):0;
-      return [CX+dx+14*tuck+14*reveal,dy-4*tuck+2.7*reveal,1-.035*near-.13*far];
+      // The tied side exposes the outer helix last on a downward turn.
+      const behind=state.hairStyle==='bob'?reveal*arSmoothstep(-r.pitch/.57):0;
+      return [CX+dx+14*tuck+14*reveal-5.6*behind,dy-4*tuck+2.7*reveal,1-.035*near-.13*far];
     }
 
     function earVertex(r,side,x,y) {
@@ -487,12 +495,14 @@
         const far=Math.max(0,sign*r.yaw),near=Math.max(0,-sign*r.yaw);
         const depth=far*(.20+.80*far);
         const down=Math.max(0,-r.pitch);
-        const scale=state.headMode==='parallax'?1-.13*far:1-(.393+.074*down)*depth+.047*near*near;
+        const scale=state.headMode==='parallax'?1-.13*far:1-(.375+.063*down)*depth+.022*near*near;
         const height=(1-.052*r.pitch*r.pitch)*(1-.125*depth+.087*near*near);
         // Monotone travel towards the temple. Over-opening and then
         // reversing the near orbit made the eye slide during a slow pan.
         const orbit=near*near;
-        const position=sign*(8.65*orbit-(1.23+1.8*down)*depth);
+        // As the far lid narrows, its outer corner still travels along
+        // the temple. Move the socket and brow together under the fringe.
+        const position=sign*(8.65*orbit+(1.52-.8*down)*depth);
         const tilt=r.yaw*(.012+.075*r.pitch-.084*depth-.038*orbit);
         const lift=1.05*orbit-depth*(3.65+1.9*r.pitch);
         // The eyelid rotates around the eyeball. Its inner and outer
@@ -507,7 +517,7 @@
       const [nx,ny]=projectFace(r,384.7,233);
       const [cx,cy]=projectFace(r,384.7,284);
       const a=socket('r'),b=socket('l');
-      const nose=[nx+(10.8+5.9*turn)*s*r.cosPitch,ny-11*r.sinPitch-1.6*turn];
+      const nose=[nx+(10.8+(3.6+2.3*arSmoothstep(r.pitch))*turn)*s*r.cosPitch,ny-11*r.sinPitch-1.6*turn];
       return {a,b,mx:x-mx+(3.35+2.1*turn)*s,my:y-my+1.95*turn,nose,chin:[cx,cy],
         brows:[a.bx,b.bx,a.by,b.by,a.scale,b.scale,a.tilt,b.tilt]};
     }
@@ -705,7 +715,9 @@
       // Fill the upper arc on profile, fading out before the ear so
       // the maximum width stays on the same latitude.
       const crown=arSmoothstep((y-28)/36)*(1-arSmoothstep((y-98)/50));
-      return Math.sign(u)*side*(height*(11.5-7.3*turn)+rim*(1-turn)+2.1*turn*crown
+      const bow=arSmoothstep(-r.pitch/.72)*turn;
+      const round=bow*(u*r.yaw>0?-4.1*brow:1.5*brow+2*ear);
+      return Math.sign(u)*side*(height*(11.5-7.3*turn)+rim*(1-turn)+2.1*turn*crown+round
         +far*(u>0?4.6*brow-5.5*ear:1.2*brow));
     }
 
@@ -1162,7 +1174,7 @@
       // follows the skull on a smaller radius than the loose side.
       const flank=state.hairStyle==='bob'?opened*arSmoothstep((Math.abs(u)-44)/61):0;
       const arcFill=flank*(u<0
-        ?11*arSmoothstep((y-151)/71)-5.3*arSmoothstep((y-61)/84)
+        ?13.8*arSmoothstep((y-151)/71)-5.3*arSmoothstep((y-61)/84)
         :3.1*arSmoothstep((y-119)/81))*(1-arSmoothstep((y-217)/50));
       const px=offsetX+outward+Math.sign(u)*(arcFill-shoulderRoll);
       // Carry the shaded lining behind the exposed cheek as the bob
@@ -1487,8 +1499,8 @@
           [0,'#a482784d'],[.45,'#8e737533'],[.88,'#3c344510'],[1,'#38324100']]);
         g.fillRect(-114,194,228,89);
         g.restore();
-        g.strokeStyle='#423e43';g.lineWidth=1.17;g.stroke(path);
-        if(section==='twin-base'){g.restore();return;}
+        g.strokeStyle='#423e43';g.lineWidth=1.17;
+        if(section==='twin-base'){g.stroke(path);g.restore();return;}
         g.save();g.globalCompositeOperation='destination-over';
         const knot=new Path2D('M81 164 Q113 162 111.3 194 C111.2 227 98.48 249 73.5 265.5 '+
           'Q58 270 45.4 266.81 Q73 218.2 81 164Z');
@@ -1515,12 +1527,12 @@
           const edge=new Path2D('M-110.9 163 C-110.54 204 -89.57 244 -80.53 263.51 Q-78.02 269.44 -81.42 272.91 '+
             'C-68.42 260 -79.51 231.22 -96.21 196.14Z');
           g.fillStyle=stops(g.createLinearGradient(-112,176,-74,265),[
-            [0,'#bfbabb'],[.44,'#a7a2a4'],[.70,'#918c90'],[1,'#aba4a4']]);
+            [0,'#bfbabb'],[.44,'#ada9a9'],[.70,'#a6a3a3'],[1,'#aba4a4']]);
           g.fill(edge);
           g.save();g.clip(edge);
           fill('M-106 197 C-99 217 -73.33 230 -76.4 266 Q-81.9 235 -106 197Z',
             stops(g.createLinearGradient(0,198,0,263),[
-              [0,'#49425200'],[.62,'#45404e88'],[1,'#534f6000']]));
+              [0,'#49425200'],[.62,'#45404e44'],[1,'#534f6000']]));
           fill('M-98 221 C-93 235 -77.95 256.2 -80.39 270.5 Q-80.73 258 -98 221Z',
             stops(g.createLinearGradient(-94,228,-80,267),[
               [0,'#d2d1cb00'],[.55,'#d7d1c75c'],[1,'#c8dbd736']]));
@@ -1605,8 +1617,19 @@
           [0,'#655d6300'],[.73,'#5751549f'],[1,'#494346db']]);
         g.lineWidth=.73;
         g.stroke(new Path2D('M-45.4 129.4 C-44.28 159.25 -79.09 193.56 -47.25 216.37'));
+        if(s===1){
+          // Let the pale sheet follow the outside edge of the shell.
+          // The lining turns under it at the ear, above the free point.
+          g.save();g.clip(path);
+          fill('M-118 139 L-102 139 C-105 185 -89 206 -71 220 '+
+            'Q-83 214 -92 199 Q-88 223 -70 250 L-117 253Z',
+            stops(g.createLinearGradient(0,140,0,252),[
+              [0,'#bab7b700'],[.35,'#adaaa9ec'],[.63,'#c6c3c2'],[1,'#aaa6a7']]));
+          g.restore();
+        }
         g.restore();
       }
+      if(section==='rear-base')g.stroke(path);
       g.restore();
     }
 
@@ -1688,7 +1711,8 @@
       const forward=arSmoothstep(r.dz);
       const cross=(9+9*forward)*(1-.9*open)-turn*(10-10*forward)-4*open*(1-forward);
       const rise=19-11*open-12.5*turn-forward*(3.5+8*open-4.7*turn);
-      return r.binding={x:ax+(wave?cross:0),y:ay-(wave?rise:0),open,wave};
+      const dip=state.hairStyle==='bob'?turn*arSmoothstep(-r.pitch/.65):0;
+      return r.binding={x:ax+(wave?cross+3.8*dip:0),y:ay-(wave?rise-3.2*dip:0),open,wave};
     }
 
     function renderOrnament(r,deferBeads=false) {

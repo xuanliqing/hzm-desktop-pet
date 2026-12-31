@@ -380,7 +380,7 @@
       const rim=createGroup('jaw-stroke','face','下颌线',base,72,52);
       addDrawing(rim,'jaw-line','下颌描边',g=>{
         g.lineJoin='round';g.lineCap='round';
-        g.lineWidth=.84;
+        g.lineWidth=.99;
         g.strokeStyle=stops(g.createLinearGradient(0,137,0,225),[
           [0,'#8a5857'],[.46,'#724441'],[1,'#67403e']]);
         g.stroke(new Path2D(edge));

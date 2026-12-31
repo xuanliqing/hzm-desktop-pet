@@ -1060,7 +1060,7 @@
         // section seated as the tip opens a gap beside the cheek.
         const lip=wing?3.2*arSmoothstep((y-115)/38)*(1-arSmoothstep((y-165)/35))*(1-far)*(1-angle):0;
         const dx=lip+h*(sweep+(wing?1.45*h*recoil:(lining?1.5:1)-7*angle-10*far+reveal*far-tuck));
-        const dy=h*(wing?3-7*far+1.4*lag-1.8*recoil:(lining?-4:15)*angle+
+        const dy=h*(wing?3-7*far+1.4*lag-1.8*recoil:(lining?-4:9)*angle+
           (lining?(-8+13*inner):6)*far-2.5*lag);
         p[0]+=dx*c-dy*s;p[1]+=dy*c+dx*s;
         if(wing)p[2]*=1-.31*angle;
@@ -1152,7 +1152,9 @@
         if(state.layerVisible[spec.key]===false)continue;
         if(!state.layerVisible['front hair'])continue;
         if(state.hairStyle==='twin'&&!renderer.bobView&&spec.key.startsWith('temple-wing-'))continue;
-        const under=outsideTemple(spec);
+        // The pale edge passes in front of the jaw while its dark
+        // backing stays behind the ear. Keep their shared projection.
+        const under=outsideTemple(spec)&&!(soft&&spec.key==='hem-west');
         if(side&&spec.side!==side)continue;
         if(pass==='front'?under:!under)continue;
         if(pass==='below'&&overNape(spec))continue;
@@ -1845,6 +1847,11 @@
         });
       }
     }
+    // The tie spring carries pitch through the bottom of a bow. Its
+    // displacement is shared with the stage and decays on the way up.
+    function bowFollow(){
+      return arSmoothstep(-phys.ptBounceY/1.25);
+    }
     function rearLayerPoint(r,key,x,y){
       if(key==='rear-base')return napeVertex(r,x,y,true);
       if(key==='nape-tie')return tieVertex(r,x,y);
@@ -1859,11 +1866,15 @@
         // in the local skull frame so it also wraps behind the raised jaw.
         const swing=looseEnd(key)*free*.23;
         const bend=side<0?arSmoothstep((y-239)/44)*arSmoothstep((CX-x-8)/27):0;
-        const exposed=side<0?arSmoothstep(open/.85)*arSmoothstep((y-219)/63):0;
+        const follow=side<0?bowFollow()*layerMotion(key):0;
+        const hold=side<0?arSmoothstep(-phys.backAngle/6)*layerMotion(key):0;
+        const exposed=side<0?arSmoothstep((open+.19*follow+.24*hold)/.85)*arSmoothstep((y-219)/63):0;
+        const rollIn=side<0?arSmoothstep(open/.76)*arSmoothstep((y-155)/44)
+          *(1-arSmoothstep((y-200)/44)):0;
         const dx=(side*(2.85*open-1.17*r.pitch)*free-swing)*(1-.58*far)
-          +bend*(3.15+3.8*arSmoothstep(open))-11.6*exposed;
+          +bend*(3.15+3.8*arSmoothstep(open))-11.6*exposed+4.2*rollIn;
         const dy=free*(-2.74*far-2.45*open-1.51*r.pitch)+.31*side*swing
-          +exposed*(2.6+8.7*arSmoothstep(-r.pitch/.72));
+          +exposed*(2.6+8.7*arSmoothstep(-r.pitch/.72)+4.5*follow+4*hold);
         // Project the root on the same side of the skull as the lining.
         // Bending before projection can cross the midline at strong pitch.
         const point=napeVertex(r,x,y);
@@ -1902,13 +1913,14 @@
         const delay=.22*Math.tanh(hinge.x)*layerMotion(key);
         // Allow the tip to finish crossing after the face passes zero.
         // Gating the delay by the current yaw snaps it under the bob.
-        const join=arSmoothstep((r.yaw-delay)/.67);
+        const follow=bowFollow()*layerMotion(key);
+        const join=arSmoothstep((r.yaw-delay+.14*follow)/.67);
         const end=arSmoothstep((y-185)/89);
         const across=arSmoothstep((y-206)/45);
         const trail=4.3*Math.tanh(phys.backAngle/9)*layerMotion(key);
         const bridge=arSmoothstep((y-164)/47)*(1-arSmoothstep((y-213)/55));
-        const back=r.head(x-5.5-6.6*across-6.5*bridge-(sway+trail)*end,
-          y+end*(5.4+5.6*r.pitch)-2.3*r.dz,1-.075*end);
+        const back=r.head(x-5.5-6.6*across-6.5*bridge-(sway+trail+3.4*follow)*end,
+          y+end*(5.4+5.6*r.pitch+6.5*follow)-2.3*r.dz,1-.075*end);
         for(let i=0;i<3;i++)p[i]=mix(p[i],back[i],join);
       }
       return p;
@@ -2130,7 +2142,7 @@
       const roll=Math.sin(r.headRotation);
       const turn=upper?twist:lower?lag:.5*(twist+lag);
       const facing=arClamp(.62*r.sinYaw+.31*roll+.41*turn,-1,1);
-      const down=arSmoothstep(-r.pitch/.76);
+      const down=mix(arSmoothstep(-r.pitch/.76),bowFollow(),upper?.24:.49);
       return {
         gain:.68+.18*down+.10*Math.abs(facing),
         dx:(upper?-8:lower?7:4.5)*facing,
@@ -2217,6 +2229,7 @@
       const fold=16*Math.tanh((10*high+9*low-7*roll-10*brake)/16);
       const lower=14*Math.tanh((4*low-11*swing+3*roll)/14);
       const nod=arSmoothstep(-r.pitch/.68);
+      const hang=bowFollow()*layerMotion('tail-return-upper');
       const near=arSmoothstep(-r.yaw/.77);
       const lean=arSmoothstep(r.dz);
       const first=2.9*up-1.6*high-5.6+1.9*near+4.6*nod+3.8*lean;
@@ -2248,18 +2261,21 @@
           // The loose end follows the first turn only. Carrying the
           // shoulder's bend into it makes an unwanted corner on a nod.
           const path=mix(mix(first,middle,bend),last,u);
-          const arc=first+2.7*high-6.5*trail+1.5*near-settle;
+          const arc=first+2.7*high-4.6*trail+1.5*near-settle;
+          // As the tie dips, the outside of the arc separates before
+          // its point follows. Let the point hang back at the reversal.
+          const fan=2.5*hang-2.9*nod-1.7*bend-3.7*Math.max(0,hang-nod);
           // Keep the lower edge of the first coil tucked under its
           // fullest section. Carry the loose end a fraction of the way
           // into the next bend, without pulling it across the shoulder.
           const dome=arSmoothstep((y-6)/40)*(1-arSmoothstep((y-46)/48));
           const belly=dome*arSmoothstep((x-11)/31)*(3.6-1.9*nod-1.3*up);
           const tuck=arSmoothstep((y-50)/37)*(3.4+1.7*nod);
-          const dx=t*slide+mix(t*path+belly,arc+.24*(middle-first)*bend-tuck,fibre)
+          const dx=t*slide+mix(t*path+belly,arc+.24*(middle-first)*bend-tuck+fan,fibre)
             -free*9*flick+u*end*4.3;
           const rise=arSmoothstep((y-45)/40)*(1-arSmoothstep((y-89)/55));
           const dy=t*(1.5*up+nod*6.5-.2)+rise*shoulder*(1-fibre)
-            -2.45*u*roll+fibre*(-1.1+2.8*trail)-free*3.5*end*end;
+            -2.45*u*roll+fibre*(-1.1+2.8*trail+bend*(1.5*nod+2.7*hang))-free*3.5*end*end;
           return tail(468+x*spread+dx,259+.956*y+dy);
         };
         const id='wave-'+key+(colour&&mint?'-mint':'');
@@ -2273,9 +2289,9 @@
       });
       // Loose filament behind the top fold, with a second, shorter hook.
       plate('tail-return-upper',[0,-8,64,101],({fill,line,wash})=>{
-        fill('M4 -4 C31 1 55 26 55 59 C55 77 48 85 34 89 C48 83 53 73 52.6 57 C51 24 31 6 4 -4Z',
-          '#d6d0cfc9',wash(42,6,48,89,[[0,edge],[.7,'#514851df'],[1,'#554d5787']]),.61);
-        line('M4 -5 C44 -4 55 14 51 41',wash(30,0,50,41,[[0,edge],[1,'#524852a6']]),.76);
+        fill('M4 -4 C31 1 58 27 58 59 C58 77 48 86 34 89 C48 82 51 71 50.5 57 C50 24 31 6 4 -4Z',
+          '#d6d0cf54',wash(42,6,48,89,[[0,edge],[.7,'#514851df'],[1,'#554d5787']]),.69);
+        line('M4 -5 C44 -4 55 14 51 44',wash(30,0,50,44,[[0,edge],[.68,'#524852be'],[1,'#52485200']]),.76);
       },2.2*up+1.2*r.sinYaw-1.6*high);
       plate('tail-return-low',[-19,102,63,82],({fill,wash})=>{
         fill('M-8 105 C20 113 59 119 30 142 C53 121 17 114 -8 105Z',

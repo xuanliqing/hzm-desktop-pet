@@ -106,6 +106,16 @@ function check() {
     assert.ok(atTip(0)>6 && atTip(0)<10,'centre bang crossed too far over the iris');
     assert.ok(fringeOffset(turn(0),bang,...bang.tip)[1]<-4,'far edge dropped onto lash');
     assert.ok(atTip(-24)>atTip(0),'fringe should overlap more on a bow');
+    // Measure the projected outline seven model units above the chin.
+    // Both views should roll up sooner on the far cheek, with a longer
+    // unbroken slope on the visible side towards the ear.
+    const contour=jawProjection(turn(0));
+    const [cx,cy]=contour.reduce((a,b)=>a[1]>b[1]?a:b);
+    const spans=contour.filter(p=>p[1]>=cy-7).map(p=>side*(p[0]-cx));
+    const nearWidth=-Math.min(...spans),farWidth=Math.max(...spans);
+    assert.ok(nearWidth>17 && nearWidth<25 && farWidth>11 && farWidth<18,
+      'flat or pinched chin at '+side);
+    assert.ok(nearWidth>1.2*farWidth,'jaw lost its side profile');
     for (const pitch of [-30,0,30]) {
       const f = faceAnchors(turn(pitch));
       const mouth = MANIFEST.mouth_center[0]+f.mx;
@@ -281,6 +291,37 @@ function check() {
   for(const vertical of [false,true]){
     const tip=shift(120,vertical);
     for(const fps of [30,60])assert.ok(Math.abs(shift(fps,vertical)-tip)<.001);
+  }
+  clearFringeMotion();
+  // Isolate pitch at the tie. The loose point must drop through the
+  // reversal even when the skull has already returned to level.
+  for(const fps of [30,60,120]){
+    const nod=(pitch,frames)=>{
+      for(let i=0;i<frames;i++)stepPhysics(1/fps,1,0,pitch,0,0,false);
+      const r=pose(0,pitch,0);
+      plates.clear();
+      drawSideWave(r,(x,y)=>[x,y],0,0);
+      const outer=plates.get('wave-tail-return-upper');
+      assert.deepEqual(outer(4,-4),plates.get('wave-tail-upper-mint')(4,-4));
+      return [...outer(34,89),lit(r,'upper').dy,lit(r,'low').dy];
+    };
+    const level=nod(0,3*fps),bottom=nod(-20,3*fps),rise=nod(0,fps/30);
+    assert.ok(bottom[1]>level[1]+9 && rise[1]>level[1]+1 && rise[1]<bottom[1]);
+    assert.ok(rise[2]>0 && rise[2]<bottom[2] && rise[3]<0 && rise[3]>bottom[3],
+      'curl highlights snapped back at '+fps);
+    nod(0,3*fps).forEach((v,k)=>assert.ok(Math.abs(v-level[k])<.01,'drift after bow'));
+  }
+  clearFringeMotion();
+  // The silver end clears the ear before reaching the jaw. A bow
+  // brings it level with the chin without dropping onto the collar.
+  for(const pitch of [0,-20]){
+    for(let i=0;i<360;i++)stepPhysics(1/120,1,25,pitch,0,0,false);
+    const r=pose(25,pitch,0);
+    softBobEdge(r,capTuning.get('hem-west'),null);
+    const [x,y]=plates.get('bob-curve-hem-west')(334,281);
+    const [cx,cy]=r.head(...faceAnchors(r).chin);
+    assert.ok(x<cx-15 && x>cx-48,'unbound cheek tip');
+    assert.ok(pitch===0 ? cy-y>6 && cy-y<18 : Math.abs(cy-y)<5,'tip missed the jaw');
   }
   clearFringeMotion();
   state.layerVisible['tail-mint']=state.layerVisible['tail-low']=false;

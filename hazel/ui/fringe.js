@@ -268,8 +268,14 @@
       // fork and the cast shadow with it. The root stays on the scalp.
       const rim=arSmoothstep((r.yaw<0?146-u:u-119)/30);
       const clear=sweepEnd*(.7+2.65*rim)*(1-.45*bow);
+      // The corner of the middle bang drapes over the receding iris.
+      // Spread it only along the far edge. Its centre and the parting
+      // keep their own path as the far lash comes back into view.
+      const drape=sweepEnd*arSmoothstep((Math.abs(r.yaw)-.21)/.56)
+        *arSmoothstep((r.yaw<0?144-u:u-144)/20);
       const roundTip=part.wrap?arSmoothstep((v-162)/26)*((u-140)/20)**2:0;
       return [px*inherit+wrap+across+lag-reach+part.margin*outside*4.6
+                +drape*(r.yaw<0?-7.6-3.5*bow:4.3+2.1*bow)
                 +mix(sweep,4.2*Math.tanh(sweep/4.2),short)*gain
                 +close*veil*arSmoothstep((u-57)/40)*11.9
                 +shell*(r.yaw>0?5.11:.27)+1.47*close*edge*arSmoothstep((u-57)/21)
@@ -277,7 +283,7 @@
               py*inherit+mix(drop,1.95*Math.tanh(drop/1.95),short)*gain
                 - (part.wrap ? .18*r.yaw*r.yaw*weight:0)-sweepEnd*(4.5+4.1*r.pitch)-clear-outside*9
                 - 1.72*Math.min(1.3,roundTip)-(part.wrap?weight*(3.8-3.1*turn):0)
-                +close*veil*arSmoothstep((u-58)/34)*14.38+point*.429];
+                +close*veil*arSmoothstep((u-58)/34)*14.38+point*.429+drape*(2.2+3.4*bow)];
     }
 
     function fringePoint(r,part,x,y) {
@@ -708,8 +714,10 @@
         // Roll the ends together in the local frame, leaving the seam
         // under the temple even as the neck and shoulders turn.
         const outer=arSmoothstep((d-72)/51);
-        const dx=open*8.2*arSmoothstep((y-204+15*outer)/88)+fan*(-1-5*outer);
-        const dy=-open*19*arSmoothstep((y-180)/73)+fan*(12+5*outer);
+        const cheek=open*arSmoothstep((y-215)/65)*(1-.68*outer);
+        const dip=arSmoothstep(-r.pitch/.6);
+        const dx=open*8.2*arSmoothstep((y-204+15*outer)/88)+fan*(-1-5*outer)+(10.4*dip-1)*cheek;
+        const dy=-open*19*arSmoothstep((y-180)/73)+fan*(12+5*outer)-6*cheek;
         const c=r.headScale*Math.cos(r.headRotation),s=r.headScale*Math.sin(r.headRotation);
         p[0]+=dx*c-dy*s;
         p[1]+=dx*s+dy*c;
@@ -1015,7 +1023,8 @@
           // The short end passes in front of the cheek during the
           // reversal and then turns away below the far ear.
           const sweep=arSmoothstep(away/.49)*(1-arSmoothstep((away-.60)/.25));
-          dx+=(sweep*7.1-turn*3.6)*hook;
+          const lash=arSmoothstep((row-131)/53)*(1-arSmoothstep((row-206)/44));
+          dx+=(sweep*7.1-turn*3.6)*hook-3.6*turn*lash;
           dy+=turn*hook*6.5;
         }
         if(!west){
@@ -1027,7 +1036,8 @@
           if(near){
             // The root stays on the temple while the lower portion
             // rolls over the ear. Spread the mint stripe with the tip.
-            dx+=turn*rim*(.2+2.3*hook);
+            const cheek=arSmoothstep((y-127)/81)*(1-arSmoothstep((x-CX-82)/34));
+            dx+=turn*(rim*(.2+2.3*hook)-cheek*(2.7+2.6*arSmoothstep(-r.pitch/.58)));
             dy+=turn*hook*5;
             if(spec.key==='temple-tip-east'){
               // The pale hook and its lining meet below the eye,
@@ -1051,8 +1061,9 @@
           // arc above it still covers the base of the shorter lock.
           const arcTip=arSmoothstep((y-202)/43);
           const trail=Math.tanh(.76*a.tip)*gain;
-          dx+=arcTip*(3.3*turn-4.4*trail);
-          dy+=arcTip*(-4.2*turn+1.6*trail);
+          const peel=near?0:turn*arSmoothstep(-r.pitch/.65);
+          dx+=arcTip*(3.3*turn-4.4*trail+4*peel);
+          dy+=arcTip*(-4.2*turn+1.6*trail-3.2*peel);
         }
         // The long silver lock rolls under the short cheek point.
         // Ease the bend along its length and let the tip release last.
