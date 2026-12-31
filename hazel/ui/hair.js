@@ -1693,9 +1693,11 @@
         // in the local skull frame so it also wraps behind the raised jaw.
         const swing=looseEnd(key)*free*.23;
         const bend=side<0?arSmoothstep((y-239)/44)*arSmoothstep((CX-x-8)/27):0;
+        const exposed=side<0?arSmoothstep(open/.85)*arSmoothstep((y-219)/63):0;
         const dx=(side*(2.85*open-1.17*r.pitch)*free-swing)*(1-.58*far)
-          +bend*(3.15+3.8*arSmoothstep(open));
-        const dy=free*(-2.74*far-2.45*open-1.51*r.pitch)+.31*side*swing;
+          +bend*(3.15+3.8*arSmoothstep(open))-9.8*exposed;
+        const dy=free*(-2.74*far-2.45*open-1.51*r.pitch)+.31*side*swing
+          +exposed*(2.6+8.7*arSmoothstep(-r.pitch/.72));
         // Project the root on the same side of the skull as the lining.
         // Bending before projection can cross the midline at strong pitch.
         const point=napeVertex(r,x,y);
@@ -1714,7 +1716,7 @@
           *arSmoothstep((side*(x-CX)-34)/30):0;
       // Slide in scalp coordinates before projection. The far rim already
       // compresses vertically, so shortening it in screen space folds it.
-      const p=napeVertex(r,x-side*tucked*1.65,y-25.6*tucked);
+      const p=napeVertex(r,x-side*tucked*1.65,y-(key==='rear-west'?18.8:25.6)*tucked);
       const parallax=key==='rear-mint'?2.74:1.3;
       // The rear tufts rotate behind the cheek before the longer
       // foreground ends arrive. Move only the two free locks, leaving
@@ -1725,24 +1727,21 @@
       const dy=side*sway*.36-13*farLock;
       const c=r.headScale*Math.cos(r.headRotation),s=r.headScale*Math.sin(r.headRotation);
       p[0]+=dx*c-dy*s;p[1]+=dx*s+dy*c;
-      if(key==='rear-west'&&r.yaw>0){
-        // The reverse of the silver fork rides between the two actual
-        // cuts. It shares their curved orbit, but has its own short end.
-        const join=arSmoothstep(r.yaw/.49);
-        // Continue the empty mesh past the innermost painted tuft,
-        // without picking up the orbit of the opposite hemisphere.
-        const edge=Math.min(x,CX-22);
-        const back=lowerBobPoint(r,capTuning.get('hem-west'),edge,y);
-        const flex=tip*arSmoothstep((y-221)/50);
-        // Curl the reverse of the short bob back towards the silver
-        // tip. The underside emerges along its edge on a turned nod.
-        // Keeping the terminal arc inside the fork prevents crossing it.
-        const turnUnder=arSmoothstep((r.yaw-.24)/.48)*arSmoothstep((y-212)/47);
-        const curl=arSmoothstep((y-253)/20);
-        const u=x-edge+(7.4+3.2*arSmoothstep(r.yaw)-sway)*flex
-          +turnUnder*(-12.83+17.04*curl);
-        const v=(-13.4+.2*sway)*flex+turnUnder*(10.65-.77*r.pitch);
-        back[0]+=u*c-v*s;back[1]+=u*s+v*c;
+      if(key==='rear-west'){
+        // The long pale point hangs behind the ear. It clears the
+        // nape as the head turns, before the short cheek lock returns.
+        // Bind the root under the dome and let the free end keep its
+        // own inertia instead of projecting it through the front fork.
+        const hinge=capDynamics.get(key);
+        const delay=.22*Math.tanh(hinge.x)*layerMotion(key);
+        // Allow the tip to finish crossing after the face passes zero.
+        // Gating the delay by the current yaw snaps it under the bob.
+        const join=arSmoothstep((r.yaw-delay)/.67);
+        const end=arSmoothstep((y-185)/89);
+        const across=arSmoothstep((y-206)/45);
+        const trail=4.3*Math.tanh(phys.backAngle/9)*layerMotion(key);
+        const back=r.head(x-5.5-6.6*across-(sway+trail)*end,
+          y+end*(5.4+5.6*r.pitch)-2.3*r.dz,1-.15*end);
         for(let i=0;i<3;i++)p[i]=mix(p[i],back[i],join);
       }
       return p;

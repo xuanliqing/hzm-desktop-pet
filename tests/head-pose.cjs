@@ -45,6 +45,41 @@ function check() {
     poses++;
   }
   state.jaw = state.p.ParamPuff = 0;
+  // Measure the central neck opening against the actual collar. The
+  // chin must clear the collar on a bow with the jaw fully open.
+  function neckGap(r) {
+    return projectVest(r,CX,324)[1]-r.head(...faceAnchors(r).chin)[1];
+  }
+  const gap = neckGap(pose(0,0,0));
+  assert.ok(gap>31 && gap<36,'resting neck length');
+  state.jaw = 1;
+  for (const depth of [0,.5,1]) {
+    assert.ok(neckGap(pose(0,-30,0,depth))>5,'chin reached collar');
+  }
+  state.jaw = 0;
+  // Verify the two back locks and the skull edge independently of
+  // the painted foreground. A hidden tip can still have a valid mesh.
+  const paleTip = r => rearLayerPoint(r,'rear-west',CX-81.42,272.91);
+  const sideView = pose(25,0,0);
+  const [tx,ty] = paleTip(sideView);
+  const [ux] = rearLayerPoint(sideView,'nape-lock-west',CX-42.38,282.88);
+  assert.ok(ux-tx>20 && ty-sideView.headY>24,'rear point buried in short fork');
+  const dome = new Surface(bobRest,42,46,[0,0,1,1],bobFlow(bobRest));
+  for (const direction of [-1,1]) {
+    let previous;
+    for (let i=0;i<=60;i++) {
+      const x = direction*25*Math.cos(Math.PI*i/60);
+      const speed = -direction*50*Math.PI*Math.sin(Math.PI*i/60);
+      stepFringe(1/120,x,0,0,speed,0,0);
+      const r = pose(x,0,0);
+      const tip = paleTip(r);
+      if (previous) assert.ok(Math.hypot(tip[0]-previous[0],tip[1]-previous[1])<6,'rear point jumped');
+      previous = tip;
+      dome.project((u,v) => napeVertex(r,u,v,true));
+      assert.equal(dome.audit().failed,0,'folded rear crown');
+    }
+  }
+  clearFringeMotion();
   for (const pitch of [-30,0,30]) {
     let last;
     for (let i=-100;i<=100;i++) {

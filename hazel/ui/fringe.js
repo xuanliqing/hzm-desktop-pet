@@ -670,8 +670,8 @@
         // Roll the ends together in the local frame, leaving the seam
         // under the temple even as the neck and shoulders turn.
         const outer=arSmoothstep((d-72)/51);
-        const dx=-open*14.5*arSmoothstep((y-204+15*outer)/88)+fan*(1-3*outer);
-        const dy=-open*11*arSmoothstep((y-180)/73)+fan*(7+4*outer);
+        const dx=open*8.2*arSmoothstep((y-204+15*outer)/88)+fan*(-1-5*outer);
+        const dy=-open*19*arSmoothstep((y-180)/73)+fan*(12+5*outer);
         const c=r.headScale*Math.cos(r.headRotation),s=r.headScale*Math.sin(r.headRotation);
         p[0]+=dx*c-dy*s;
         p[1]+=dx*s+dy*c;
@@ -973,17 +973,37 @@
           dx+=tip*3.6;
           dy+=tip*7.8;
         }
+        if(!near&&west){
+          // The short end passes in front of the cheek during the
+          // reversal and then turns away below the far ear.
+          const sweep=arSmoothstep(away/.49)*(1-arSmoothstep((away-.60)/.25));
+          dx+=(sweep*12.4+turn*5.6)*hook;
+          dy+=turn*hook*6.5;
+        }
         if(!west){
           // At the bottom of the silver lock the tangent is almost
           // horizontal. Roll the last few millimetres back up the cheek.
           const end=arSmoothstep((y-200)/39);
           const round=arSmoothstep((x-CX-85)/29)*Math.exp(-(((y-153)/36)**2));
           dx-=turn*(near?2.7:6.1)*round;
+          if(near){
+            // The root stays on the temple while the lower portion
+            // rolls over the ear. Spread the mint stripe with the tip.
+            dx+=turn*rim*(.2+2.3*hook);
+            dy+=turn*hook*5;
+            if(spec.key==='temple-tip-east'){
+              // The pale hook and its lining meet below the eye,
+              // then separate again at the very end of the stroke.
+              const lip=turn*arSmoothstep((y-202)/30);
+              dx+=lip*2.2;
+              dy+=lip*3.6;
+            }
+          }
           const rise=near?arSmoothstep((85-(x-CX))/31):arSmoothstep((82-(x-CX))/26);
           // The exposed ear and the cheek have different radii.
           // A bow opens a gap above the bead on the tied side.
           dx-=turn*end*rise*(near?-1.1:6.3-5.6*Math.max(0,-r.pitch));
-          dy-=turn*end*rise*(near?12:9.6);
+          dy-=turn*end*rise*(near?15:9.6);
         }
       }
       p[0]+=dx*c-dy*s;p[1]+=dx*s+dy*c;
