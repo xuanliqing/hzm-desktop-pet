@@ -42,6 +42,8 @@
 
 ## 本机效果
 
+**本分支的头部调整**可直接打开[离线网页](hazel/haizawa_mitsuru_live2d.html)试用。选「原版短发」，先让鼠标左右平移，再从正中移向右下、左下，观察视线、转头、歪头和回正的先后。手动试动作可选「左右转头」「侧倾小憩」「前倾 Mua」。上方的上游 v1.3.0 下载包和下方旧版演示图均未包含这些改动。[构建和复测说明](hazel/README.md#头部运动检查)
+
 ![灰泽满原版短发的侧转、眨眼和半眯眼](docs/images/expressions.webp)
 
 演示统一使用最早的短发与单侧螺旋马尾。从左到右分别是转头浅笑、单眼眨眼和半眯眼。左右转头上限为 25°。发束从固定扎点起，根部、中段和发梢依次响应，停下时逐渐回正。目前有的其他两种发型还比较粗糙仅修过一两轮，后续会考虑优化。
@@ -277,6 +279,7 @@ python serve.py --bot-module my_local_core --user-id desktop-test
 python hazel/build_ui.py --check
 python hazel/build_desktop.py --check
 node tests/geometry.cjs
+node tests/head-pose.cjs
 node --test tests/desktop.cjs tests/window-layout.cjs tests/music-library.cjs tests/singer.cjs
 python -m unittest discover -s tests -v
 ```

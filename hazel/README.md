@@ -27,7 +27,7 @@ npm --prefix hazel/desktop start
 打包前先审查 Git 跟踪清单，使用干净的 Electron 45.8.2 Windows x64 解压目录。从 Git 工作副本运行以下命令，目标 ZIP 须不存在。省略最后的参数可在首次设置语音时再下载两份权重。
 
 ~~~powershell
-py -3.11 package_windows.py --electron local/electron --out hzm-desktop-pet-v1.3.0-win64.zip --with-weights
+py -3.11 package_windows.py --electron local/electron --out hzm-desktop-pet-v1.3.1-win64.zip --with-weights
 ~~~
 
 按 F2 打开「桌面 → 微调大小」可设置 60% 到 200% 的缩放。测试时请区分 Windows 的显示缩放与角色自身的大小。完成上面的桌面构建和依赖安装后，可在仓库根目录测试 125% 显示缩放下的连续拖动、输入框、画布和控制台。
@@ -36,6 +36,16 @@ py -3.11 package_windows.py --electron local/electron --out hzm-desktop-pet-v1.3
 node --test tests/desktop.cjs tests/window-layout.cjs
 & .\hazel\desktop\node_modules\electron\dist\electron.exe tests/drag-native.cjs --self-test --force-device-scale-factor=1.25
 ~~~
+
+## 头部运动检查
+
+这个分支的 v1.3.1 使用仓库已有的分层素材。直接打开[单文件网页](haizawa_mitsuru_live2d.html)可试用。桌宠加载的是构建生成的 `portrait.js`，只更新网页不会改变已安装的桌宠。使用已解压的 v1.3.0 Windows 包时，退出桌宠，备份原包里的 `resources/app/portrait.js`，再用本分支构建的 `hazel/desktop/portrait.js` 替换即可。保留原配置、记忆和语音环境。
+
+1. 用原版短发、常规风纪表情。先水平移动鼠标，再看向斜下方。检查两眼、鼻尖和下巴的方向，停下后观察发梢回摆。
+2. 切到脸部特写，试左右转头、侧倾小憩和前倾。用银白下半框检查镜片与眼睛是否一起转动。切换到长发和双马尾各试一次。
+3. 网页地址末尾加 `?renderer=canvas` 可检查 Canvas 2D 后备渲染。原版短发的樱桃发饰旁不应出现悬空的第二束后发。
+
+在仓库根目录运行 `node tests/head-pose.cjs`。它检查灰泽满的脸部网格、五官轨迹、镜桥连接、近景下巴余量、鼠标换向与回正，以及 Canvas 2D 后发的绘制位置。它和 `tests/geometry.cjs` 的校准人偶测试相互独立。
 
 ## 桌宠唱歌
 
