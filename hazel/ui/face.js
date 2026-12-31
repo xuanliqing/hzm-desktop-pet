@@ -50,9 +50,10 @@
         {x: mix(-10, -19.67, open), y: mix(s + .6, 21.55, open) - smile * open * 4.6 + wide * 3.5},
         {x: mix(10.5, 28.41, open), y: mix(s - 1.8, 20.38, open) - smile * open * 3.3 + wide * 4.5}, inner];
       const peak = { x: mix(-3, 1.35, open), y: mix(s - 5.71, -19.88, open) - wide * 11.2 + firm * 3.1 };
-      const wing = { x: mix(-26.7, -32.1, open), y: mix(s - 1.7, -.03, open) - .88 * firm };
+      const flare=4.84*arSmoothstep(((basis?.far||0)-.3)/.54)*open;
+      const wing = { x: mix(-26.7, -32.1, open)-flare, y: mix(s - 1.7, -.03, open) - .88 * firm };
       const crestLeft = [wing,
-        {x: -25, y: mix(s + .52, -3.8, open) - firm * 1.6},
+        {x: -25-.66*flare, y: mix(s + .52, -3.8, open) - firm * 1.6},
         {x: -14.6, y: peak.y + mix(.34, -.1, open) - 3.25 * firm}, peak];
       const crestRight = [peak,
         {x: 10.1, y: peak.y + .18 + 3.1 * firm},
@@ -108,7 +109,7 @@
       const near=Math.max(0,yaw*dir);
       // The cornea sits ahead of the lid chord. Keep the pupils on
       // one sightline even when the temporal corner is disappearing.
-      const focus=2.45+.45*far-.85*near+2.35*(basis?.orbitSin||0);
+      const focus=2.45+.45*far-.85*near+2.35*(basis?.orbitSin||0)+11.45*far*far;
       return {
         x:focus+5.45*dir*x*(1-.13*far),y:-.12+3.85*y+phys.hlBounceY*.16,
         width:(basis?.iris||1)*Math.cos(angle),height:(1.035-.075*yaw*yaw)*Math.cos(pitch),

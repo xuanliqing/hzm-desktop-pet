@@ -116,6 +116,32 @@ function check() {
     assert.ok(nearWidth>17 && nearWidth<25 && farWidth>11 && farWidth<18,
       'flat or pinched chin at '+side);
     assert.ok(nearWidth>1.2*farWidth,'jaw lost its side profile');
+    // A correct chin can still lead into a square corner under the ear.
+    // Sample horizontal sections of the actual outline in head space.
+    // The upper third must still be widening as it approaches the ear.
+    for (const pitch of [-18,0,18]) {
+      const r=turn(pitch), line=jawProjection(r);
+      const [x0,y0]=line.reduce((a,b)=>a[1]>b[1]?a:b);
+      const reach=(dir,y)=>{
+        const crossings=[];
+        for (let i=1;i<line.length;i++) {
+          const [x1,y1]=line[i-1], [x2,y2]=line[i];
+          if ((y1>y)===(y2>y)) continue;
+          crossings.push(dir*(mix(x1,x2,(y-y1)/(y2-y1))-x0));
+        }
+        assert.equal(crossings.length,2,'broken cheek outline');
+        return Math.max(...crossings);
+      };
+      const [lower,middle,upper]=[20,40,60].map(h=>reach(-side,y0-h));
+      const run=(upper-middle)/(middle-lower);
+      assert.ok(upper-middle>9 && run>.39 && run<.8,'abrupt jaw corner at '+[side,pitch]);
+      // Only the outer rim of the far ear should peek past the cheek.
+      const [ex,ey]=earLocal(r,side,side<0?291.6:478,208);
+      const visible=side*(ex-x0)-reach(side,ey);
+      assert.ok(visible>3 && visible<10,'far ear buried or detached at '+[side,pitch]);
+      const cheek=reach(side,y0-52)-reach(side,y0-42);
+      assert.ok(cheek>1.4 && cheek<4,'flat or flared cheek under outer lash');
+    }
     for (const pitch of [-30,0,30]) {
       const f = faceAnchors(turn(pitch));
       const mouth = MANIFEST.mouth_center[0]+f.mx;

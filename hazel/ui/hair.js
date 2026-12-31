@@ -1606,7 +1606,12 @@
       // Between the two projected anchors the slip bows out on its own
       // chord. It must not inherit the tight corner of the broad hook.
       const vx=(end[0]+c*dx-s*dy-root[0])/80,vy=(end[1]+s*dx+c*dy-root[1])/80;
-      const point=(x,y)=>[root[0]+vx*y+vy*x,root[1]+vy*y-vx*x,1];
+      const point=(x,y)=>{
+        const t=y/80,arch=4*t*(1-t);
+        const width=x+exposure*(1.51*(x-11*arch)*(1-arSmoothstep((t-.72)/.28))
+          -5.23*arch)*arSmoothstep(y/34);
+        return [root[0]+vx*y+vy*width,root[1]+vy*y-vx*width,1];
+      };
       lookCut('bob-mint-slip',[-2,-2,19,84],6,22,g=>{
         const {fill,wash}=brushLook(g);
         fill('M0 0 C13 35 13 61 0 80 C16 62 16 25 0 0Z',
@@ -1881,6 +1886,18 @@
         const c=r.headScale*Math.cos(r.headRotation),s=r.headScale*Math.sin(r.headRotation);
         point[0]+=c*dx-s*dy;point[1]+=s*dx+c*dy;
         point[2]*=1+free*(.108*open+.062*r.pitch-.02*side*swing);
+        if(side<0&&far>.20){
+          // The folded layer behind the far cheek hangs below the
+          // temple, even after the raised underside of the cap clears it.
+          const wrap=arSmoothstep((far-.20)/.55);
+          const tip=arSmoothstep((y-246)/38);
+          // Tuck the middle of the fold behind the cheek before its
+          // tip swings down. A parallel edge would double the jaw ink.
+          const tucked=5.15*Math.exp(-(((y-254)/11)**2));
+          const fall=r.head(x-far*(27-tucked-9.6*tip*tip)-swing,
+            y+2.7+tip*(1.4-4*r.pitch-4.4*tip*tip),1-.04*tip);
+          for(let i=0;i<3;i++)point[i]=mix(point[i],fall[i],wrap);
+        }
         return drapeLock(r,key,x,y,point);
       }
       const tip=arSmoothstep((y-158)/112);

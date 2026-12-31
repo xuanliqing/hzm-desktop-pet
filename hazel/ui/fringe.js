@@ -229,7 +229,10 @@
         // the thin outline slides underneath the entire adjacent tip.
         const relative=1.68*Math.tanh((arc-.26*r.yaw)*strength/1.68);
         const slip=relative-.43-1.4*arSmoothstep(-r.yaw);
-        return [px+weight*slip,py+weight*(.95*Math.tanh(lift*strength)-.41*slope*slip)];
+        // Let the narrow tip turn edge-on before the iris clears it.
+        const edge=arSmoothstep((-r.yaw-.4)/.43)*weight;
+        return [px+weight*slip-.32*edge*(u-113),
+          py+weight*(.95*Math.tanh(lift*strength)-.41*slope*slip)-4.6*edge];
       }
       const inherit=1-.23*weight;
       // The centre lock curves across the far eye as its free edge comes
@@ -273,17 +276,24 @@
       // keep their own path as the far lash comes back into view.
       const drape=sweepEnd*arSmoothstep((Math.abs(r.yaw)-.21)/.56)
         *arSmoothstep((r.yaw<0?144-u:u-144)/20);
+      // As the far temple clears the orbit, the outer bang has already
+      // rotated past the lash. Its projection shares the temple's arc,
+      // leaving the inner strand to cover the iris.
+      const peel=arSmoothstep((far-.24)/.56)*arSmoothstep(past/77);
+      const browEdge=part.margin<0?-13.9:4.8;
       const roundTip=part.wrap?arSmoothstep((v-162)/26)*((u-140)/20)**2:0;
       return [px*inherit+wrap+across+lag-reach+part.margin*outside*4.6
-                +drape*(r.yaw<0?-7.6-3.5*bow:4.3+2.1*bow)
+                +peel*browEdge
+                +drape*(r.yaw<0?-5.45-4.85*bow:4.3+2.1*bow)
                 +mix(sweep,4.2*Math.tanh(sweep/4.2),short)*gain
                 +close*veil*arSmoothstep((u-57)/40)*11.9
                 +shell*(r.yaw>0?5.11:.27)+1.47*close*edge*arSmoothstep((u-57)/21)
                 +point*(.94-3.07*arSmoothstep((u-143)/15)),
               py*inherit+mix(drop,1.95*Math.tanh(drop/1.95),short)*gain
                 - (part.wrap ? .18*r.yaw*r.yaw*weight:0)-sweepEnd*(4.5+4.1*r.pitch)-clear-outside*9
+                - (part.margin<0?10.4*peel:0)
                 - 1.72*Math.min(1.3,roundTip)-(part.wrap?weight*(3.8-3.1*turn):0)
-                +close*veil*arSmoothstep((u-58)/34)*14.38+point*.429+drape*(2.2+3.4*bow)];
+                +close*veil*arSmoothstep((u-58)/34)*14.38+point*.429+drape*((r.yaw<0?.8:2.2)+3.4*bow)];
     }
 
     function fringePoint(r,part,x,y) {
@@ -1024,8 +1034,8 @@
           // reversal and then turns away below the far ear.
           const sweep=arSmoothstep(away/.49)*(1-arSmoothstep((away-.60)/.25));
           const lash=arSmoothstep((row-131)/53)*(1-arSmoothstep((row-206)/44));
-          dx+=(sweep*7.1-turn*3.6)*hook-3.6*turn*lash;
-          dy+=turn*hook*6.5;
+          dx+=(sweep*7.1-turn*8.4)*hook-7.6*turn*lash;
+          dy+=turn*hook*.8;
         }
         if(!west){
           // At the bottom of the silver lock the tangent is almost
